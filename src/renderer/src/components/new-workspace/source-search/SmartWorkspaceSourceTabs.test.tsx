@@ -31,9 +31,11 @@ describe('SmartWorkspaceSourceTabs', () => {
       </TooltipProvider>
     )
     const trigger = document.querySelector('[data-smart-name-mode="github"]')
-    expect(trigger).toBeInstanceOf(HTMLElement)
-    fireEvent.pointerEnter(trigger as HTMLElement)
-    fireEvent.pointerMove(trigger as HTMLElement)
+    if (!(trigger instanceof HTMLElement)) {
+      throw new Error('missing GitHub source tab')
+    }
+    fireEvent.pointerEnter(trigger)
+    fireEvent.pointerMove(trigger)
     const tip = await waitFor(() => {
       const node = document.querySelector('[data-slot="tooltip-content"]')
       const state = node?.getAttribute('data-state')
