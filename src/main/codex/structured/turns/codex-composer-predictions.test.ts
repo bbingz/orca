@@ -6,11 +6,14 @@ const SESSION_ID = 'session-1'
 const THREAD_ID = 'thread-1'
 const TURN_ID = 'turn-9'
 
-function harness() {
-  const request = vi.fn(async () => ({
-    responseId: 'resp-1',
-    text: 'Continue to step two'
-  }))
+function harness(requestImpl?: () => Promise<unknown>) {
+  const request = vi.fn(
+    requestImpl ??
+      (async () => ({
+        responseId: 'resp-1',
+        text: 'Continue to step two'
+      }))
+  )
   const setPromptSuggestion = vi.fn()
   const session = {
     threadId: THREAD_ID,
@@ -58,6 +61,58 @@ describe('Codex composer predictions', () => {
         turnTrigger: 'composer_predictions'
       }),
       { timeoutMs: 45_000 }
+    )
+  })
+
+  it('samples a remembered turn only once when the chat is shown again', async () => {
+    const { predictions, request, setPromptSuggestion, session } = harness()
+    predictions.observe(session, {
+      sessionId: SESSION_ID,
+      threadId: THREAD_ID,
+      method: 'turn/completed',
+      params: { turn: { id: TURN_ID, status: 'completed' } }
+    })
+
+    predictions.interestChanged(SESSION_ID, true)
+    predictions.interestChanged(SESSION_ID, false)
+    predictions.interestChanged(SESSION_ID, true)
+
+    expect(request).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(setPromptSuggestion).toHaveBeenCalledTimes(1))
+    predictions.interestChanged(SESSION_ID, true)
+    expect(request).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops an in-flight sample when a newer turn starts', async () => {
+    let finish: (value: unknown) => void = () => {}
+    const { predictions, request, setPromptSuggestion, session } = harness(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        })
+    )
+    predictions.observe(session, {
+      sessionId: SESSION_ID,
+      threadId: THREAD_ID,
+      method: 'turn/completed',
+      params: { turn: { id: TURN_ID, status: 'completed' } }
+    })
+    predictions.interestChanged(SESSION_ID, true)
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1))
+
+    predictions.observe(session, {
+      sessionId: SESSION_ID,
+      threadId: THREAD_ID,
+      method: 'turn/started',
+      params: {}
+    })
+    expect(setPromptSuggestion).toHaveBeenCalledWith(null)
+
+    finish({ responseId: 'resp-late', text: 'Stale next step' })
+    await new Promise((resolve) => queueMicrotask(() => queueMicrotask(resolve)))
+
+    expect(setPromptSuggestion).not.toHaveBeenCalledWith(
+      expect.objectContaining({ text: 'Stale next step' })
     )
   })
 })
