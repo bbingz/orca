@@ -22,7 +22,12 @@ const PREDICTION_PROMPT = [
   `Reply ${NO_PREDICTION} only if the user has said they are done.`
 ].join(' ')
 
-type PredictionState = { sourceTurnId: string | null; unsupported?: true }
+type PredictionState = {
+  sourceTurnId: string | null
+  /** Completed turn skipped because nobody was reading; sampled once a reader returns. */
+  unseenTurnId?: string | null
+  unsupported?: true
+}
 
 type NotificationEvent = {
   sessionId: string
@@ -52,11 +57,28 @@ export class CodexComposerPredictions {
   ) {}
 
   readonly interestChanged = (sessionId: string, wanted: boolean): void => {
-    if (wanted) {
-      this.readers.add(sessionId)
-    } else {
+    if (!wanted) {
       this.readers.delete(sessionId)
+      return
     }
+    this.readers.add(sessionId)
+    const session = this.sessions.get(sessionId)
+    if (!session) {
+      return
+    }
+    const state = this.stateFor(session)
+    const turnId = state.unseenTurnId
+    if (
+      !turnId ||
+      state.unsupported ||
+      !(this.deps().promptSuggestions?.() ?? false) ||
+      session.ended ||
+      session.dispatchPending ||
+      (session.activeTurnIds?.size ?? 0) > 0
+    ) {
+      return
+    }
+    this.queueSample(sessionId, session, state, turnId)
   }
 
   observe(session: CodexSession, event: NotificationEvent): void {
@@ -66,6 +88,7 @@ export class CodexComposerPredictions {
     const state = this.stateFor(session)
     if (event.method === 'turn/started') {
       state.sourceTurnId = null
+      state.unseenTurnId = null
       session.events?.setPromptSuggestion?.(null)
       return
     }
@@ -73,16 +96,25 @@ export class CodexComposerPredictions {
       return
     }
     const turnId = readCodexTurnId(event.params)
-    if (
-      !turnId ||
-      state.unsupported ||
-      !this.readers.has(event.sessionId) ||
-      !(this.deps().promptSuggestions?.() ?? false)
-    ) {
+    if (!turnId || state.unsupported || !(this.deps().promptSuggestions?.() ?? false)) {
       return
     }
+    if (!this.readers.has(event.sessionId)) {
+      state.unseenTurnId = turnId
+      return
+    }
+    this.queueSample(event.sessionId, session, state, turnId)
+  }
+
+  private queueSample(
+    sessionId: string,
+    session: CodexSession,
+    state: PredictionState,
+    turnId: string
+  ): void {
+    state.unseenTurnId = null
     state.sourceTurnId = turnId
-    void this.sample(event.sessionId, session, state, turnId)
+    void this.sample(sessionId, session, state, turnId)
   }
 
   private async sample(
