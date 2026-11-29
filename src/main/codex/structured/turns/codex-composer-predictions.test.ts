@@ -21,18 +21,18 @@ function harness() {
     events: { setPromptSuggestion }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: predictions reads only these session fields.
-  const sessions = new Map([[SESSION_ID, session]]) as ReadonlyMap<string, CodexSession>
+  const codexSession = session as unknown as CodexSession
+  const sessions = new Map<string, CodexSession>([[SESSION_ID, codexSession]])
   const predictions = new CodexComposerPredictions(sessions, () => ({
     promptSuggestions: () => true
   }))
-  return { predictions, request, setPromptSuggestion, session }
+  return { predictions, request, setPromptSuggestion, session: codexSession }
 }
 
 describe('Codex composer predictions', () => {
   it('samples a turn that finished hidden once the chat is shown again', async () => {
     const { predictions, request, setPromptSuggestion, session } = harness()
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: observe reads threadId plus the completion event.
-    predictions.observe(session as unknown as CodexSession, {
+    predictions.observe(session, {
       sessionId: SESSION_ID,
       threadId: THREAD_ID,
       method: 'turn/completed',
