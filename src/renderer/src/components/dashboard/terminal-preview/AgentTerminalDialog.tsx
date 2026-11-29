@@ -147,9 +147,10 @@ export function AgentTerminalDialog({
             }
             focusHandoff.current = false
           }}
-          // A live terminal uses the viewport. Text-only cards keep DialogContent's sm:max-w-lg.
+          // Live terminals use the viewport. Text-only cards keep sm:max-w-lg; flush drops the dialog padding.
+          size="flush"
           className={cn(
-            'flex flex-col gap-0 p-0',
+            'flex flex-col',
             card.ptyId ? 'w-[calc(100vw-40px)] max-w-none sm:max-w-none' : 'w-full sm:max-w-lg'
           )}
           // Place the close control in the compact header; the default absolute offsets assume dialog padding.
