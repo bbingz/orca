@@ -109,7 +109,8 @@ describe('Codex composer predictions', () => {
     expect(setPromptSuggestion).toHaveBeenCalledWith(null)
 
     finish({ responseId: 'resp-late', text: 'Stale next step' })
-    await new Promise((resolve) => queueMicrotask(() => queueMicrotask(resolve)))
+    await Promise.resolve()
+    await Promise.resolve()
 
     expect(setPromptSuggestion).not.toHaveBeenCalledWith(
       expect.objectContaining({ text: 'Stale next step' })
