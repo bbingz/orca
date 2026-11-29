@@ -147,8 +147,11 @@ export function AgentTerminalDialog({
             }
             focusHandoff.current = false
           }}
-          // Override max-width at the same breakpoint as DialogContent’s sm:max-w-lg default.
-          className="flex w-[calc(100vw-40px)] max-w-none flex-col gap-0 p-0 sm:max-w-none"
+          // A live terminal uses the viewport. Text-only cards keep DialogContent's sm:max-w-lg.
+          className={cn(
+            'flex flex-col gap-0 p-0',
+            card.ptyId ? 'w-[calc(100vw-40px)] max-w-none sm:max-w-none' : 'w-full sm:max-w-lg'
+          )}
           // Place the close control in the compact header; the default absolute offsets assume dialog padding.
           showCloseButton={false}
           // Let xterm consume Escape as interrupt without closing the dialog; outside clicks still dismiss.
