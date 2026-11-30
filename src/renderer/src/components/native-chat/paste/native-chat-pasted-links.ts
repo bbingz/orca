@@ -13,17 +13,22 @@ function linkUrl(href: string): URL | null {
   }
 }
 
-// URL parsing trims only leading and trailing C0 controls and ASCII space.
+// URL parsing drops C0 controls and ASCII space. Unicode whitespace matches the pre-#53040 trim.
 function trimUrlPadding(href: string): string {
   let start = 0
   let end = href.length
-  while (start < end && href.charCodeAt(start) <= 0x20) {
+  while (start < end && isUrlPadding(href.charAt(start))) {
     start++
   }
-  while (end > start && href.charCodeAt(end - 1) <= 0x20) {
+  while (end > start && isUrlPadding(href.charAt(end - 1))) {
     end--
   }
   return href.slice(start, end)
+}
+
+function isUrlPadding(char: string): boolean {
+  const code = char.charCodeAt(0)
+  return code <= 0x20 || char.trim() === ''
 }
 
 function markdownLink(label: string, href: string): string {
