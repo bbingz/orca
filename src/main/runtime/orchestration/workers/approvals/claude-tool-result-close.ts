@@ -87,12 +87,26 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-/** `ourDeny`: the message Orca's hook sent, so only that exact text is credited to Orca. */
+// Claude 2.1.332 stores a PermissionRequest hook deny as `Permission denied for <Tool>: <message>`.
+const WRAPPED_HOOK_DENY = /^Permission denied for \S+: ([\s\S]*)$/
+
+/** The message Orca's hook sent, bare or inside Claude's tool-result wrapper. */
+function isOurHookDeny(text: string, ourDeny: string): boolean {
+  const body = text.trim()
+  const reason = ourDeny.trim()
+  if (body === reason) {
+    return true
+  }
+  const wrapped = WRAPPED_HOOK_DENY.exec(body)
+  return wrapped !== null && wrapped[1].trim() === reason
+}
+
+/** `ourDeny`: the message Orca's hook sent, so only that text is credited to Orca. */
 export function claudeToolClose(result: ClaudeToolResult, ourDeny: string | null): ClaudeToolClose {
   if (!result.isError) {
     return 'ran'
   }
-  if (ourDeny !== null && result.text.trim() === ourDeny.trim()) {
+  if (ourDeny !== null && isOurHookDeny(result.text, ourDeny)) {
     return 'hook-denied'
   }
   if (result.text.startsWith(USER_DENIED)) {
