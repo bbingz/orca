@@ -23,6 +23,9 @@ function appImageUpdateRelaunchArgs(argv: readonly string[]): string[] {
   const args: string[] = []
   for (let index = 1; index < argv.length; index += 1) {
     const arg = argv[index]
+    if (arg === '--') {
+      break
+    }
     if (arg === USER_DATA_DIR) {
       const value = argv[index + 1]
       if (value && !value.startsWith('--')) {

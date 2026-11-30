@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AppImageUpdater } from 'electron-updater/out/AppImageUpdater'
 import type { InstallOptions } from 'electron-updater/out/BaseUpdater'
-import { loadPatchedElectronAutoUpdater } from '../electron-updater-loader'
+import { loadElectronAutoUpdater } from '../electron-updater-loader'
 
 const roots: string[] = []
 
@@ -32,7 +32,7 @@ function relaunchArgs(argv: string[]): string[] {
     isAdminRightsRequired: false
   }
   try {
-    loadPatchedElectronAutoUpdater(() => ({ autoUpdater: null }))
+    loadElectronAutoUpdater(() => ({ autoUpdater: null }))
     AppImageUpdater.prototype['doInstall'].call(
       {
         installerPath: installer,
@@ -73,5 +73,16 @@ describe('AppImage update relaunch arguments', () => {
         'file:///tmp/note.md'
       ])
     ).toEqual(['--user-data-dir', '/home/u/.config/orca desktop'])
+  })
+
+  it('keeps a switch before -- and ignores one after it', () => {
+    expect(
+      relaunchArgs([
+        '/home/u/Applications/orca-linux.AppImage',
+        '--user-data-dir=/home/u/.config/orca-desktop',
+        '--',
+        '--user-data-dir=/tmp/profile'
+      ])
+    ).toEqual(['--user-data-dir=/home/u/.config/orca-desktop'])
   })
 })
