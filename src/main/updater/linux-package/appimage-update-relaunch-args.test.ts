@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AppImageUpdater } from 'electron-updater/out/AppImageUpdater'
 import type { InstallOptions } from 'electron-updater/out/BaseUpdater'
-import { installAppImageUpdateRelaunchArgs } from './appimage-update-relaunch-args'
+import { loadPatchedElectronAutoUpdater } from '../electron-updater-loader'
 
 const roots: string[] = []
 
@@ -32,7 +32,7 @@ function relaunchArgs(argv: string[]): string[] {
     isAdminRightsRequired: false
   }
   try {
-    installAppImageUpdateRelaunchArgs()
+    loadPatchedElectronAutoUpdater(() => ({ autoUpdater: null }))
     AppImageUpdater.prototype['doInstall'].call(
       {
         installerPath: installer,
@@ -63,12 +63,14 @@ describe('AppImage update relaunch arguments', () => {
     ).toEqual(['--user-data-dir=/home/u/.config/orca-desktop'])
   })
 
-  it('keeps a split --user-data-dir value', () => {
+  it('keeps a split --user-data-dir value and drops other launch arguments', () => {
     expect(
       relaunchArgs([
         '/home/u/Applications/orca-linux.AppImage',
+        '--inspect-brk',
         '--user-data-dir',
-        '/home/u/.config/orca desktop'
+        '/home/u/.config/orca desktop',
+        'file:///tmp/note.md'
       ])
     ).toEqual(['--user-data-dir', '/home/u/.config/orca desktop'])
   })
