@@ -11,7 +11,9 @@ type AppImageInstallHost = {
   spawnLog: SpawnLog
 }
 
-type AppImageDoInstall = (this: AppImageInstallHost, options: InstallOptions) => boolean
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
 
 let installed = false
 
@@ -19,15 +21,14 @@ export function installAppImageUpdateRelaunchArgs(): void {
   if (installed) {
     return
   }
-  installed = true
-  const { AppImageUpdater } = require('electron-updater/out/AppImageUpdater') as {
-    AppImageUpdater: { prototype: { doInstall: AppImageDoInstall } }
+  const loaded: unknown = require('electron-updater/out/AppImageUpdater')
+  const updater = isRecord(loaded) ? loaded.AppImageUpdater : undefined
+  const prototype = typeof updater === 'function' ? updater.prototype : undefined
+  if (!isRecord(prototype) || typeof prototype.doInstall !== 'function') {
+    throw new Error('AppImageUpdater.doInstall is unavailable')
   }
-  const doInstall = AppImageUpdater.prototype.doInstall
-  AppImageUpdater.prototype.doInstall = function (
-    this: AppImageInstallHost,
-    options: InstallOptions
-  ): boolean {
+  const doInstall = prototype.doInstall
+  prototype.doInstall = function (this: AppImageInstallHost, options: InstallOptions): boolean {
     const spawnLog = this.spawnLog
     this.spawnLog = (cmd, args = [], env, stdio) => {
       // Only the upstream empty relaunch list is rewritten; a future explicit list stays intact.
@@ -35,9 +36,10 @@ export function installAppImageUpdateRelaunchArgs(): void {
       return spawnLog.call(this, cmd, nextArgs, env, stdio)
     }
     try {
-      return doInstall.call(this, options)
+      return doInstall.call(this, options) === true
     } finally {
       this.spawnLog = spawnLog
     }
   }
+  installed = true
 }

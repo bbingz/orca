@@ -33,11 +33,7 @@ function relaunchArgs(argv: string[]): string[] {
   }
   try {
     installAppImageUpdateRelaunchArgs()
-    ;(
-      AppImageUpdater.prototype as unknown as {
-        doInstall: (this: object, options: InstallOptions) => boolean
-      }
-    ).doInstall.call(
+    AppImageUpdater.prototype['doInstall'].call(
       {
         installerPath: installer,
         spawnLog,
