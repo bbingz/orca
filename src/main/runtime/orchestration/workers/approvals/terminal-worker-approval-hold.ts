@@ -142,7 +142,7 @@ export async function claudeTookAnswer(
       ? await firstWithin(deps.setTimer, () => deps.readToolRecord(hold))
       : await deps.readToolRecord(hold).catch(() => null)
   const taken = record
-    ? claudeTookHookAnswer(record, answer.decision, answer.message)
+    ? claudeTookHookAnswer(record, answer.decision, answer.message, hold.summary.tool)
     : answer.decision === 'allow'
   return { taken, record }
 }

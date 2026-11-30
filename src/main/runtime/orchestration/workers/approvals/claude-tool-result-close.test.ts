@@ -4,17 +4,13 @@ import { claudeTookHookAnswer } from './claude-tool-result-close'
 const REASON = 'not needed'
 
 describe('claudeTookHookAnswer', () => {
-  it('credits a Claude 2.1.332 wrapped hook deny only when the reason is the one Orca sent', () => {
-    expect(
-      claudeTookHookAnswer(
-        {
-          hookDecision: null,
-          result: { isError: true, text: 'Permission denied for Bash: not needed' }
-        },
-        'deny',
-        REASON
-      )
-    ).toBe(true)
+  it('credits a wrapped hook deny only for this prompt tool and the reason Orca sent', () => {
+    const wrapped = {
+      hookDecision: null,
+      result: { isError: true, text: 'Permission denied for Bash: not needed' }
+    } as const
+    expect(claudeTookHookAnswer(wrapped, 'deny', REASON, 'Bash')).toBe(true)
+    expect(claudeTookHookAnswer(wrapped, 'deny', REASON, 'mcp__runner__exec')).toBe(false)
     expect(
       claudeTookHookAnswer(
         {
@@ -22,7 +18,8 @@ describe('claudeTookHookAnswer', () => {
           result: { isError: true, text: 'Permission denied for Bash: use something else' }
         },
         'deny',
-        REASON
+        REASON,
+        'Bash'
       )
     ).toBe(false)
   })
