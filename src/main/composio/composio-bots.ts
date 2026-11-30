@@ -11,6 +11,7 @@ import {
 import type { BotToolsHome } from '../bots/bot-tools-host'
 import { removeBotTool } from '../bots/bot-tools-removal'
 import { readBotToolServers } from '../bots/bot-tools-file'
+import { getMainHttpClient } from '../network/http-client'
 import { ComposioApi } from './composio-api'
 import { ComposioCleanup, composioCleanupFile, composioProjectOf } from './composio-cleanup'
 import { ComposioConnectWaits, type ComposioConnectCard } from './composio-connect-waits'
@@ -53,6 +54,12 @@ export type ComposioBotsDeps = {
   now?: () => number
 }
 
+// Node's global fetch aborts a blackholed IPv6 attempt at 250ms, before a slow IPv4 connect.
+function composioFetch(input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> {
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+  return getMainHttpClient().fetch(url, init)
+}
+
 export class ComposioBots extends ComposioKeyAccess {
   private readonly cleanup: ComposioCleanup
   private readonly waits: ComposioConnectWaits
@@ -61,7 +68,9 @@ export class ComposioBots extends ComposioKeyAccess {
   private readonly now: () => number
 
   constructor(private readonly deps: ComposioBotsDeps) {
-    super(deps.keys, deps.api ?? ((key) => new ComposioApi(key)), () => deps.onChange())
+    super(deps.keys, deps.api ?? ((key) => new ComposioApi(key, composioFetch)), () =>
+      deps.onChange()
+    )
     this.cleanup = deps.cleanup ?? new ComposioCleanup(composioCleanupFile())
     this.now = deps.now ?? Date.now
     this.waits = new ComposioConnectWaits({
