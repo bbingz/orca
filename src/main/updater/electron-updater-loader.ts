@@ -3,12 +3,19 @@ import { installAppImageUpdateRelaunchArgs } from './linux-package/appimage-upda
 
 export type ElectronAutoUpdater = typeof electronUpdaterAutoUpdater
 
-export function loadElectronAutoUpdater<T = ElectronAutoUpdater>(
-  requireUpdater: () => { autoUpdater: T } = () =>
-    // Loading validates app.getVersion(); defer until packaged-update guards pass.
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: require() returns the electron-updater module; only autoUpdater is read, and T defaults to that export.
-    require('electron-updater') as { autoUpdater: T }
-): T {
+function readPackagedElectronAutoUpdater(): ElectronAutoUpdater {
+  // Loading validates app.getVersion(); defer until packaged-update guards pass.
+  return require('electron-updater').autoUpdater
+}
+
+export function loadElectronAutoUpdater(): ElectronAutoUpdater
+export function loadElectronAutoUpdater<T>(requireUpdater: () => { autoUpdater: T }): T
+export function loadElectronAutoUpdater<T>(
+  requireUpdater?: () => { autoUpdater: T }
+): ElectronAutoUpdater | T {
   installAppImageUpdateRelaunchArgs()
-  return requireUpdater().autoUpdater
+  if (requireUpdater) {
+    return requireUpdater().autoUpdater
+  }
+  return readPackagedElectronAutoUpdater()
 }
