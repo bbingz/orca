@@ -4,19 +4,11 @@ import { describe, expect, it } from 'vitest'
 import type { PluginThemeBackgroundArtifact } from '../../../shared/plugins/artifacts/plugin-theme-background'
 import { parsePluginImageUrl } from '../../../shared/plugins/images/plugin-image-url'
 import { bumpPluginDevRevision, pluginDevRevision } from '../development/plugin-dev-revision'
-import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { resolvePluginThemeBackground } from './plugin-theme-background-image'
 
-function plugin(overrides: {
-  isDev: boolean
-  contentHash: string | null
-  rootDir: string
-}): ValidDiscoveredPlugin {
+function plugin(overrides: { isDev: boolean; contentHash: string | null; rootDir: string }) {
   return {
     pluginKey: 'acme.theme',
-    consentFingerprint: 'unused',
-    // SAFETY: the resolver reads pluginKey, rootDir, contentHash, and isDev, not the manifest.
-    manifest: {} as ValidDiscoveredPlugin['manifest'],
     ...overrides
   }
 }

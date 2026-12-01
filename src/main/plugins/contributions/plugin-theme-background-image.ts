@@ -11,10 +11,15 @@ import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 
 const THEME_BACKGROUND_SLOT = /^theme-(0|[1-9]\d{0,2})(-video)?$/
 
+type ThemeBackgroundSource = Pick<
+  ValidDiscoveredPlugin,
+  'isDev' | 'pluginKey' | 'rootDir' | 'contentHash'
+>
+
 /** The renderer-facing image and video. Bytes are checked when served, not here: registering every
  *  theme of every plugin would otherwise read megabytes per theme that nobody may select. */
 export function resolvePluginThemeBackground(
-  plugin: ValidDiscoveredPlugin,
+  plugin: ThemeBackgroundSource,
   themeIndex: number,
   background: PluginThemeBackgroundArtifact | undefined
 ): PluginThemeBackground | undefined {
