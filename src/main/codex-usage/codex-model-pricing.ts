@@ -196,10 +196,10 @@ export function normalizeModelForPricing(model: string | null): string | null {
   if (normalized === 'gpt-5.6-luna' || normalized.startsWith('gpt-5.6-luna-')) {
     return 'gpt-5.6-luna'
   }
-  if (normalized === 'gpt-6.2-astra' || normalized.startsWith('gpt-6.2-astra-')) {
+  if (normalized === 'gpt-6.2-astra' || /^gpt-6\.2-astra-\d{4}-\d{2}-\d{2}$/.test(normalized)) {
     return 'gpt-6.2-astra'
   }
-  if (normalized === 'gpt-6.2-sol' || normalized.startsWith('gpt-6.2-sol-')) {
+  if (normalized === 'gpt-6.2-sol' || /^gpt-6\.2-sol-\d{4}-\d{2}-\d{2}$/.test(normalized)) {
     return 'gpt-6.2-sol'
   }
   if (normalized === 'gpt-6-astra' || normalized.startsWith('gpt-6-astra-')) {

@@ -53,4 +53,8 @@ describe('estimateCostUsd GPT-6.2', () => {
       expect(estimateCostUsd(model, longContext(300_000, 100_000, 2_000))).toBeCloseTo(0.85, 9)
     }
   )
+
+  it.each(['gpt-6.2-astra-unknown', 'gpt-6.2-sol-unknown'])('leaves %s unpriced', (model) => {
+    expect(estimateCostUsd(model, shortContext(120_000, 100_000, 2_000))).toBeNull()
+  })
 })
