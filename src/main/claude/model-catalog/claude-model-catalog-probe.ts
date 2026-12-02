@@ -1,5 +1,5 @@
-import { join } from 'node:path'
 import { agentModelCatalogInputStamp } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
+import { claudeModelCatalogConfigFiles } from './claude-model-catalog-config-files'
 import { withOrcaClaudeChatEntrypoint } from '../../../shared/agent-launch/startup/claude-chat-entrypoint'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import type { ClaudeCliLaunch } from '../cli-capabilities/claude-cli-flag-support'
@@ -187,7 +187,9 @@ export function createClaudeModelCatalogProbe(
         prefixArgs,
         cwd: listIn ?? process.cwd(),
         env: launchDirectory ? envWithPathRelativeTo(env, launchDirectory) : env,
-        configFiles: [join(requireLegacyAgentSessionAccountHome(accountHome).path, 'settings.json')]
+        configFiles: claudeModelCatalogConfigFiles(
+          requireLegacyAgentSessionAccountHome(accountHome).path
+        )
       }),
       identity: {
         command,
