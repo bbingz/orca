@@ -281,12 +281,8 @@ export class TerminalWorkerApprovalHolds
 
   /** A hang-up is not an answer: a killed or crashed hook leaves the dialog up (probes F6, F11). */
   private async ended(hold: Hold, why: ClaudePermissionHoldEnd): Promise<void> {
-    if (why === 'budget' && hold.helper !== undefined && hold.state === 'open') {
-      // Unanswered in Orca: Claude now shows it in the worker's terminal, unless its record already closed it.
-      const record = await this.toolRecord(hold)
-      if (hold.state === 'open') {
-        this.close(hold, claudeToolCloseHow(record?.result ?? null) ?? TERMINAL_ONLY)
-      }
+    if (why === 'budget' && hold.state === 'open') {
+      await this.closeOnBudget(hold)
       return
     }
     if (why !== 'hook-gone' || hold.state !== 'open') {

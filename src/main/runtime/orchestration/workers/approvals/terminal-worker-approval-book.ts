@@ -1,7 +1,8 @@
 /** Every held prompt Orca knows, and how one closes when Orca did not answer it: at once, with one
  *  closing line if it was reported, and a second line once its tool's result names how. */
+import { showsClaudeDialog } from '../../../terminal/wait/claude-open-dialog-hold'
 import { firstWithin } from './first-within'
-import type { ClaudeToolRecord } from './claude-tool-result-close'
+import { claudeToolCloseHow, type ClaudeToolRecord } from './claude-tool-result-close'
 import {
   reportHoldClosed,
   type TerminalWorkerApprovalCloseHow,
@@ -89,5 +90,35 @@ export class TerminalWorkerApprovalBook {
 
   protected toolRecord(hold: Hold): Promise<ClaudeToolRecord | null> {
     return firstWithin(this.deps.setTimer, () => this.deps.readToolRecord(hold))
+  }
+
+  /** The hold budget released the hook with no answer. A helper's dialog is drawn only now.
+   *  A lead whose dialog is still on screen can no longer be answered here. */
+  protected async closeOnBudget(hold: Hold): Promise<void> {
+    const record = await this.toolRecord(hold)
+    if (hold.state !== 'open') {
+      return
+    }
+    const terminalOnly: CloseHow = { by: 'terminal-only', decision: null }
+    if (hold.helper !== undefined) {
+      this.close(hold, claudeToolCloseHow(record?.result ?? null) ?? terminalOnly)
+      return
+    }
+    const named: CloseHow | null = hold.ranSeen
+      ? { by: 'worker-terminal', decision: 'allow' }
+      : claudeToolCloseHow(record?.result ?? null)
+    if (named) {
+      this.close(hold, named)
+      return
+    }
+    const lines = await firstWithin(this.deps.setTimer, () => this.deps.readScreen(hold.paneKey))
+    if (hold.state !== 'open') {
+      return
+    }
+    if (!this.stillBound(hold)) {
+      this.close(hold, { by: 'worker-ended', decision: null })
+      return
+    }
+    this.close(hold, lines && showsClaudeDialog(lines) ? terminalOnly : null)
   }
 }
