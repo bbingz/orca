@@ -93,32 +93,39 @@ export class TerminalWorkerApprovalBook {
   }
 
   /** The hold budget released the hook with no answer. A helper's dialog is drawn only now.
-   *  A lead whose dialog is still on screen can no longer be answered here. */
+   *  A lead closes before any transcript wait, so the pane can take the next prompt. */
   protected async closeOnBudget(hold: Hold): Promise<void> {
+    if (hold.helper === undefined) {
+      this.closeLeadOnBudget(hold)
+      return
+    }
     const record = await this.toolRecord(hold)
     if (hold.state !== 'open') {
       return
     }
-    const terminalOnly: CloseHow = { by: 'terminal-only', decision: null }
-    if (hold.helper !== undefined) {
-      this.close(hold, claudeToolCloseHow(record?.result ?? null) ?? terminalOnly)
-      return
-    }
-    const named: CloseHow | null = hold.ranSeen
-      ? { by: 'worker-terminal', decision: 'allow' }
-      : claudeToolCloseHow(record?.result ?? null)
-    if (named) {
-      this.close(hold, named)
-      return
-    }
-    const lines = await firstWithin(this.deps.setTimer, () => this.deps.readScreen(hold.paneKey))
+    this.close(
+      hold,
+      claudeToolCloseHow(record?.result ?? null) ?? { by: 'terminal-only', decision: null }
+    )
+  }
+
+  /** A lead's screen is already readable. Waiting for its transcript would keep the pane occupied. */
+  private closeLeadOnBudget(hold: Hold): void {
     if (hold.state !== 'open') {
+      return
+    }
+    if (hold.ranSeen) {
+      this.close(hold, { by: 'worker-terminal', decision: 'allow' })
       return
     }
     if (!this.stillBound(hold)) {
       this.close(hold, { by: 'worker-ended', decision: null })
       return
     }
-    this.close(hold, lines && showsClaudeDialog(lines) ? terminalOnly : null)
+    const lines = this.deps.readScreen(hold.paneKey)
+    this.close(
+      hold,
+      lines && showsClaudeDialog(lines) ? { by: 'terminal-only', decision: null } : null
+    )
   }
 }

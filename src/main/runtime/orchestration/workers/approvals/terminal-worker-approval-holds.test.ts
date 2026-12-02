@@ -17,11 +17,11 @@ class OpenApprovalIds extends TerminalWorkerApprovalHolds {
   }
 }
 
-function leadPermissionEvent(): AgentHookEventPayload {
+function leadPermissionEvent(toolUseId = 'toolu_bash_1'): AgentHookEventPayload {
   return {
     paneKey: PANE,
     connectionId: null,
-    toolUseId: 'toolu_bash_1',
+    toolUseId,
     hookEventName: 'PermissionRequest',
     providerSession: {
       key: 'session_id',
@@ -121,5 +121,72 @@ describe('TerminalWorkerApprovalHolds', () => {
     )
     expect(body).toContain(' of worker term_worker (Allow Bash?).')
     expect(body).toContain("Tell the user to answer it in the worker's terminal.")
+  })
+
+  it('frees the pane before the budget transcript read so the next lead prompt is admitted', () => {
+    const database = new OrchestrationDb(':memory:')
+    db = database
+    const run = database.createRun({
+      objective: 'lead approval',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null
+    })
+    const task = database.createTask({ runId: run.id, spec: 'run a command' })
+    const dispatch = database.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle: HANDLE,
+      assigneePaneKey: PANE,
+      creator: { kind: 'system' },
+      maxDepth: Number.MAX_SAFE_INTEGER
+    })
+    let releaseRead = (): void => {}
+    const transcript = new Promise<{ hookDecision: null; result: null }>((resolve) => {
+      releaseRead = () => resolve({ hookDecision: null, result: null })
+    })
+    let end: ((why: ClaudePermissionHoldEnd) => void) | undefined
+    const holds = new OpenApprovalIds({
+      getDb: () => database,
+      isWaitingForMail: () => false,
+      notify: () => {},
+      resolveWorker: () => ({ db: database, handle: HANDLE, dispatch }),
+      canAnswerPane: () => true,
+      processIncarnation: () => 'inc-1',
+      readScreen: () => ['Do you want to proceed?', '1. Yes', 'Esc to cancel'],
+      readToolRecord: () => transcript,
+      now: () => 1_700_000_000_000,
+      setTimer: () => ({ cancel() {} })
+    })
+    const channel = (onEnd: (listener: (why: ClaudePermissionHoldEnd) => void) => void) => ({
+      answer: async () => true,
+      onEnd
+    })
+
+    expect(
+      holds.admit({
+        event: leadPermissionEvent(),
+        promptId: 'prompt-1',
+        openChannel: () =>
+          channel((listener) => {
+            end = listener
+          })
+      })
+    ).toBe(true)
+    holds.markReported(holds.openApprovalId())
+    if (!end) {
+      throw new Error('budget listener was not registered')
+    }
+    end('budget')
+
+    expect(messageBodies(database).join('\n')).toContain(
+      "Tell the user to answer it in the worker's terminal."
+    )
+    expect(
+      holds.admit({
+        event: leadPermissionEvent('toolu_bash_2'),
+        promptId: 'prompt-2',
+        openChannel: () => channel(() => {})
+      })
+    ).toBe(true)
+    releaseRead()
   })
 })
