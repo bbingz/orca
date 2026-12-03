@@ -33,6 +33,7 @@ describe('Grok permission argument inventory', () => {
       '--cwd /tmp/repo --permission-mode bypassPermissions',
       '--permission-mode default --cwd /tmp/repo'
     ],
+    ['--cwd - --always-approve', '--permission-mode default --cwd -'],
     ['--max-turns 2 --always-approve', '--permission-mode default --max-turns 2']
   ])('replaces a trailing permission flag in %s', (args, expected) => {
     const { entry, draft } = grokDraft(args)

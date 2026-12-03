@@ -232,7 +232,8 @@ export function analyzeAgentChoiceWords(
     if (!knownValue || inline || uncertain) {
       continue
     }
-    const consumesDash = required.includes(name)
+    // Grok accepts a bare `-` operand (`--cwd -`) and rejects other dash-leading tokens.
+    const consumesDash = required.includes(name) || (agent === 'grok' && value === '-')
     if (value === undefined || (!consumesDash && value.startsWith('-'))) {
       continue
     }
