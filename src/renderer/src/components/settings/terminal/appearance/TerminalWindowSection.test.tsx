@@ -62,4 +62,27 @@ describe('TerminalWindowSection color override swatches', () => {
     }
     expect(swatch.value).toBe('#ffffff')
   })
+
+  it('shows the default dark theme color when the selected plugin palette is switched off', () => {
+    useAppStore.setState({ settingsSearchQuery: '' })
+    render(
+      <TerminalWindowSection
+        colorOverrideSlot="dark"
+        updateSettings={() => {}}
+        settings={{
+          ...getDefaultSettings('/tmp'),
+          pluginSystemEnabled: false,
+          terminalThemeDark: GITHUB_DARK_HIGH_CONTRAST,
+          terminalPluginPalettes: [GITHUB_DARK_HIGH_CONTRAST_PALETTE]
+        }}
+      />
+    )
+
+    const row = screen.getByText('Selection background').closest('[data-settings-row]')
+    const swatch = row?.querySelector('input[type="color"]')
+    if (!(swatch instanceof HTMLInputElement)) {
+      throw new Error('selection background swatch missing')
+    }
+    expect(swatch.value).toBe('#5a7898')
+  })
 })

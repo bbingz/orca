@@ -56,7 +56,13 @@ export function TerminalWindowSection({
   const [colorOverridesExpanded, setColorOverridesExpanded] = useState(false)
   const colorOverridesSetting = TERMINAL_COLOR_OVERRIDES_SETTING[colorOverrideSlot]
   const colorOverrides = terminalColorOverridesForSlot(settings, colorOverrideSlot)
-  const slotTheme = lookupTerminalTheme(settings, slotThemeSelection(settings, colorOverrideSlot))
+  // A switched-off plugin palette resolves to null; the terminal paints that slot's default.
+  const slotTheme =
+    lookupTerminalTheme(settings, slotThemeSelection(settings, colorOverrideSlot)) ??
+    lookupTerminalTheme(
+      settings,
+      colorOverrideSlot === 'light' ? DEFAULT_TERMINAL_THEME_LIGHT : DEFAULT_TERMINAL_THEME_DARK
+    )
 
   return (
     <SettingsGroupSubsection
