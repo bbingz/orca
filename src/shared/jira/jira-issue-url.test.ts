@@ -19,41 +19,46 @@ describe('parseJiraIssueUrl', () => {
     })
   })
 
-  it('matches a Cloud /jira/browse link to a site saved at the origin root', () => {
+  it('matches a Cloud /jira/browse link to the saved site, preferring an exact /jira path', () => {
     const parsed = parseJiraIssueUrl('https://acme.atlassian.net/jira/browse/ENG-42')
     if (parsed === null) {
       throw new Error('expected a parsed Cloud issue URL')
     }
-    expect(parsed).toEqual({
-      issueKey: 'ENG-42',
-      origin: 'https://acme.atlassian.net',
-      sitePath: ''
-    })
+    expect(parsed.sitePath).toBe('/jira')
     expect(getMatchingJiraSites(parsed, [cloudSite])).toEqual([cloudSite])
-    expect(parseJiraIssueUrl('https://Acme.Atlassian.net/JIRA/browse/eng-42')).toEqual({
-      issueKey: 'ENG-42',
-      origin: 'https://acme.atlassian.net',
-      sitePath: ''
-    })
-    expect(parseJiraIssueUrl('https://acme.jira.com/jira/browse/ENG-42/')).toEqual({
-      issueKey: 'ENG-42',
-      origin: 'https://acme.jira.com',
-      sitePath: ''
-    })
-    expect(parseJiraIssueUrl('https://jira.example.com/jira/browse/ENG-42')).toEqual({
-      issueKey: 'ENG-42',
-      origin: 'https://jira.example.com',
-      sitePath: '/jira'
-    })
+    const prefixed: JiraSite = {
+      ...cloudSite,
+      id: 'prefixed',
+      siteUrl: 'https://acme.atlassian.net/jira'
+    }
+    expect(getMatchingJiraSites(parsed, [prefixed])).toEqual([prefixed])
+    expect(getMatchingJiraSites(parsed, [cloudSite, prefixed])).toEqual([prefixed])
+    const upper = parseJiraIssueUrl('https://Acme.Atlassian.net/JIRA/browse/eng-42')
+    if (upper === null) {
+      throw new Error('expected an uppercase Cloud issue URL')
+    }
+    expect(getMatchingJiraSites(upper, [cloudSite])).toEqual([cloudSite])
+    const jiraCom = parseJiraIssueUrl('https://acme.jira.com/jira/browse/ENG-42/')
+    if (jiraCom === null) {
+      throw new Error('expected a jira.com issue URL')
+    }
+    const jiraComSite: JiraSite = { ...cloudSite, id: 'jira-com', siteUrl: 'https://acme.jira.com' }
+    expect(getMatchingJiraSites(jiraCom, [jiraComSite])).toEqual([jiraComSite])
+    const serverParsed = parseJiraIssueUrl('https://jira.example.com/jira/browse/ENG-42')
+    if (serverParsed === null) {
+      throw new Error('expected a parsed Server issue URL')
+    }
     const serverSite: JiraSite = {
       ...cloudSite,
       id: 'server-1',
       siteUrl: 'https://jira.example.com/jira'
     }
-    const serverParsed = parseJiraIssueUrl('https://jira.example.com/jira/browse/ENG-42')
-    if (serverParsed === null) {
-      throw new Error('expected a parsed Server issue URL')
+    const serverRoot: JiraSite = {
+      ...cloudSite,
+      id: 'server-root',
+      siteUrl: 'https://jira.example.com'
     }
     expect(getMatchingJiraSites(serverParsed, [serverSite])).toEqual([serverSite])
+    expect(getMatchingJiraSites(serverParsed, [serverRoot])).toEqual([])
   })
 })
