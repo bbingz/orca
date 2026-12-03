@@ -56,15 +56,4 @@ describe('parseJiraIssueUrl', () => {
     }
     expect(getMatchingJiraSites(serverParsed, [serverSite])).toEqual([serverSite])
   })
-
-  it('matches either Cloud link form when the saved site URL includes /jira', () => {
-    const site: JiraSite = { ...cloudSite, siteUrl: 'https://acme.atlassian.net/jira' }
-    const fromUi = parseJiraIssueUrl('https://acme.atlassian.net/jira/browse/ENG-42')
-    const fromApi = parseJiraIssueUrl('https://acme.atlassian.net/browse/ENG-42')
-    if (fromUi === null || fromApi === null) {
-      throw new Error('expected parsed Cloud issue URLs')
-    }
-    expect(getMatchingJiraSites(fromUi, [site])).toEqual([site])
-    expect(getMatchingJiraSites(fromApi, [site])).toEqual([site])
-  })
 })

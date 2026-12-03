@@ -81,10 +81,9 @@ function getJiraSiteIdentity(
   ) {
     return null
   }
-  const origin = url.origin.toLowerCase()
   return {
-    origin,
-    sitePath: normalizeCloudJiraSitePath(origin, normalizeSitePath(url.pathname))
+    origin: url.origin.toLowerCase(),
+    sitePath: normalizeSitePath(url.pathname)
   }
 }
 
