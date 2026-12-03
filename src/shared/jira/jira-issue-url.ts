@@ -26,10 +26,11 @@ export function parseJiraIssueUrl(value: string): ParsedJiraIssueUrl | null {
   if (!match || !JIRA_ISSUE_KEY_PATTERN.test(match[2])) {
     return null
   }
+  const origin = url.origin.toLowerCase()
   return {
     issueKey: match[2].toUpperCase(),
-    origin: url.origin.toLowerCase(),
-    sitePath: normalizeSitePath(match[1])
+    origin,
+    sitePath: normalizeCloudJiraSitePath(origin, normalizeSitePath(match[1]))
   }
 }
 
@@ -80,13 +81,25 @@ function getJiraSiteIdentity(
   ) {
     return null
   }
+  const origin = url.origin.toLowerCase()
   return {
-    origin: url.origin.toLowerCase(),
-    sitePath: normalizeSitePath(url.pathname)
+    origin,
+    sitePath: normalizeCloudJiraSitePath(origin, normalizeSitePath(url.pathname))
   }
 }
 
 function normalizeSitePath(pathname: string): string {
   const trimmed = pathname.replace(/\/+$/g, '')
   return trimmed === '/' ? '' : trimmed
+}
+
+function normalizeCloudJiraSitePath(origin: string, sitePath: string): string {
+  if (sitePath.toLowerCase() !== '/jira') {
+    return sitePath
+  }
+  // Cloud's /jira segment is the product UI, not a Server context path. Same hosts as resolveJiraAuthType.
+  if (/\.(atlassian\.net|jira\.com)$/.test(new URL(origin).hostname)) {
+    return ''
+  }
+  return sitePath
 }
