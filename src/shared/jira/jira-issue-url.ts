@@ -38,11 +38,12 @@ export function getMatchingJiraSites(
   sites: readonly JiraSite[]
 ): JiraSite[] {
   const exact = sites.filter((site) => jiraSitePathMatches(site, parsed.origin, parsed.sitePath))
-  if (exact.length > 0 || !isCloudJiraUiPrefix(parsed.origin, parsed.sitePath)) {
+  const alternate = cloudJiraPathAlternate(parsed.origin, parsed.sitePath)
+  if (exact.length > 0 || alternate === null) {
     return exact
   }
-  // The connect dialog stores the Cloud origin. Use it only when nothing was saved at /jira.
-  return sites.filter((site) => jiraSitePathMatches(site, parsed.origin, ''))
+  // Cloud's /jira segment and the bare origin are the same site. Exact path still wins.
+  return sites.filter((site) => jiraSitePathMatches(site, parsed.origin, alternate))
 }
 
 export function isResolvedJiraIssueMatch(
@@ -89,12 +90,17 @@ function jiraSitePathMatches(site: JiraSite, origin: string, sitePath: string): 
   return identity !== null && identity.origin === origin && identity.sitePath === sitePath
 }
 
-function isCloudJiraUiPrefix(origin: string, sitePath: string): boolean {
-  if (sitePath.toLowerCase() !== '/jira') {
-    return false
+function cloudJiraPathAlternate(origin: string, sitePath: string): string | null {
+  if (!/\.(atlassian\.net|jira\.com)$/.test(new URL(origin).hostname)) {
+    return null
   }
-  // Same Cloud hosts as resolveJiraAuthType. A Server /jira path is a real context path.
-  return /\.(atlassian\.net|jira\.com)$/.test(new URL(origin).hostname)
+  if (sitePath.toLowerCase() === '/jira') {
+    return ''
+  }
+  if (sitePath === '') {
+    return '/jira'
+  }
+  return null
 }
 
 function normalizeSitePath(pathname: string): string {

@@ -33,6 +33,12 @@ describe('parseJiraIssueUrl', () => {
     }
     expect(getMatchingJiraSites(parsed, [prefixed])).toEqual([prefixed])
     expect(getMatchingJiraSites(parsed, [cloudSite, prefixed])).toEqual([prefixed])
+    const fromApi = parseJiraIssueUrl('https://acme.atlassian.net/browse/ENG-42')
+    if (fromApi === null) {
+      throw new Error('expected a root browse URL')
+    }
+    expect(getMatchingJiraSites(fromApi, [prefixed])).toEqual([prefixed])
+    expect(getMatchingJiraSites(fromApi, [cloudSite, prefixed])).toEqual([cloudSite])
     const upper = parseJiraIssueUrl('https://Acme.Atlassian.net/JIRA/browse/eng-42')
     if (upper === null) {
       throw new Error('expected an uppercase Cloud issue URL')
