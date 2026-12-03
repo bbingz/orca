@@ -5,6 +5,7 @@ import { agentRequiredValueOptions } from '../../agent-session/options/launch/ag
 import { agentPermissionArgs, agentPermissionChoices } from './tui-agent-permission-choice'
 import { tokenizeStartupCommand, type AgentStartupShell } from '../startup/tui-agent-startup-shell'
 import type { TuiAgent } from '../catalog/tui-agent'
+import { GROK_LAUNCH_SWITCHES, GROK_LAUNCH_VALUE_OPTIONS } from './grok-launch-option-names'
 
 export const CODEX_PERMISSION_CONFIG_ROOTS = [
   'approval_policy',
@@ -139,10 +140,20 @@ export function permissionOptionInventory(agent: TuiAgent): PermissionOptionInve
   })
   const carriers = new Set(EXTRA_CARRIERS[agent])
   const values = new Set(
-    agent === 'codex' ? CODEX_VALUES : agent === 'antigravity' ? ['-mode'] : []
+    agent === 'codex'
+      ? CODEX_VALUES
+      : agent === 'antigravity'
+        ? ['-mode']
+        : agent === 'grok'
+          ? GROK_LAUNCH_VALUE_OPTIONS
+          : []
   )
   const switches = new Set<string>(
-    agent === 'claude' || agent === 'claude-agent-teams' ? CLAUDE_SWITCHES : []
+    agent === 'claude' || agent === 'claude-agent-teams'
+      ? CLAUDE_SWITCHES
+      : agent === 'grok'
+        ? GROK_LAUNCH_SWITCHES
+        : []
   )
   for (const { token, next } of recipes) {
     if (!token.startsWith('-')) {
