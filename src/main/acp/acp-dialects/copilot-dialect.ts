@@ -41,6 +41,8 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
 const SKILL_INPUT_HINT = 'instructions for the skill'
 
 export const COPILOT_ACP_DIALECT: AcpDialect = {
+  // Copilot registers ask_user only when initialize advertises form elicitation.
+  clientCapabilities: { elicitation: { form: {} } },
   normalizeToolUpdate,
   skillDescription: ({ description, input }) =>
     input?.hint === SKILL_INPUT_HINT ? description : null,
