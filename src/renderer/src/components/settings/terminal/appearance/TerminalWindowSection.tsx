@@ -1,10 +1,18 @@
 import { useState } from 'react'
+import type { ITheme } from '@xterm/xterm'
 import { ChevronRight } from 'lucide-react'
 import {
   TERMINAL_COLOR_OVERRIDES_SETTING,
-  terminalColorOverridesForSlot
+  terminalColorOverridesForSlot,
+  type TerminalColorOverrides,
+  type TerminalThemeSlot
 } from '../../../../../../shared/terminal-themes/terminal-color-overrides'
-import type { TerminalThemeSlot } from '../../../../../../shared/terminal-themes/terminal-color-overrides'
+import { normalizeTerminalHexColor } from '../../../../../../shared/terminal-themes/terminal-custom-themes'
+import {
+  DEFAULT_TERMINAL_THEME_DARK,
+  DEFAULT_TERMINAL_THEME_LIGHT
+} from '../../../../../../shared/terminal-themes/terminal-theme-defaults'
+import { lookupTerminalTheme } from '../../../../../../shared/terminal-themes/terminal-theme-selection'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
 import { Switch } from '../../../ui/switch'
@@ -25,6 +33,20 @@ type TerminalWindowSectionProps = {
   colorOverrideSlot: TerminalThemeSlot
 }
 
+function slotThemeSelection(settings: GlobalSettings, slot: TerminalThemeSlot): string {
+  return slot === 'light'
+    ? settings.terminalThemeLight || DEFAULT_TERMINAL_THEME_LIGHT
+    : settings.terminalThemeDark || DEFAULT_TERMINAL_THEME_DARK
+}
+
+// An empty `<input type="color">` paints black, so show the theme's own `#rrggbb` until an override is saved.
+function themeColorSwatch(theme: ITheme | null, key: keyof TerminalColorOverrides): string {
+  if (!theme || key === 'bold') {
+    return ''
+  }
+  return normalizeTerminalHexColor(theme[key]) ?? ''
+}
+
 export function TerminalWindowSection({
   settings,
   updateSettings,
@@ -34,6 +56,7 @@ export function TerminalWindowSection({
   const [colorOverridesExpanded, setColorOverridesExpanded] = useState(false)
   const colorOverridesSetting = TERMINAL_COLOR_OVERRIDES_SETTING[colorOverrideSlot]
   const colorOverrides = terminalColorOverridesForSlot(settings, colorOverrideSlot)
+  const slotTheme = lookupTerminalTheme(settings, slotThemeSelection(settings, colorOverrideSlot))
 
   return (
     <SettingsGroupSubsection
@@ -214,7 +237,7 @@ export function TerminalWindowSection({
                         label={item.label}
                         description={item.description}
                         value={colorOverrides?.[item.key] ?? ''}
-                        fallback=""
+                        fallback={themeColorSwatch(slotTheme, item.key)}
                         onChange={(value) =>
                           updateSettings({
                             [colorOverridesSetting]: {
