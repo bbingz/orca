@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { unsupportedItemFieldsFromErrors } from './project-error-classification'
 import { normalizeFieldValue } from './project-view-field-normalization'
+import { fieldValuesSelection } from './project-view-query-fragments'
 
 it('decodes reported issue field values without confusing zero with an unset value', () => {
   const normalize = (value: Parameters<typeof normalizeFieldValue>[0]) =>
@@ -48,6 +49,17 @@ it('decodes reported issue field values without confusing zero with an unset val
     })
   ).toEqual({ kind: 'number', fieldId: 'issue-field', number: 0 })
   expect(normalize({ __typename: typename, issueFieldValue: null })).toBeNull()
+})
+
+it('selects issue-field identity without the project single-select option list', () => {
+  const selection = fieldValuesSelection(false, true)
+  const issueFieldSelection = selection.slice(selection.indexOf('ProjectV2ItemIssueFieldValue'))
+  expect(issueFieldSelection).toContain('... on ProjectV2FieldCommon { id name dataType }')
+  expect(issueFieldSelection).toContain('optionId name color')
+  expect(issueFieldSelection).not.toContain('...FieldConfig')
+  expect(selection).toContain(
+    'ProjectV2ItemFieldSingleSelectValue { field { ...FieldConfig } name color optionId }'
+  )
 })
 
 it('omits only the issue-field selection when the schema lacks issue field types', () => {
