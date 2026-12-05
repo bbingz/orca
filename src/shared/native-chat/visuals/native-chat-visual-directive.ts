@@ -30,7 +30,8 @@ export type NativeChatVisualDirective = {
 
 export type NativeChatWebhookDirective = { hookId: string }
 
-const FILE_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*\.html$/
+// Letters and numbers from any script. Separators stay out of this class so the basename cannot leave the scratch folder.
+const FILE_NAME_PATTERN = /^(?:[\p{L}\p{N}])(?:[\p{L}\p{N}._-])*\.html$/u
 // Why: Windows maps these base names to devices whatever the extension.
 const WINDOWS_DEVICE_BASE_NAME =
   /^(?:con|prn|aux|nul|com[0-9\u00B9\u00B2\u00B3]|lpt[0-9\u00B9\u00B2\u00B3]|conin\$|conout\$)$/i
