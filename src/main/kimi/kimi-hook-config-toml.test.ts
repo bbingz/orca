@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { createManagedCommandMatcher } from '../agent-hooks/installation/commands/managed-hook-command-matching'
+import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import {
   applyManagedKimiHooks,
   buildManagedKimiHooksBlock,
+  readManagedKimiHookEvents,
   removeManagedKimiHooks
 } from './kimi-hook-config-toml'
 
@@ -140,5 +143,26 @@ describe('inline hooks array', () => {
       text: inline,
       installed: false
     })
+  })
+})
+
+describe('TOML basic-string command ownership', () => {
+  it('counts every event in the POSIX block Orca writes', () => {
+    const command = wrapPosixHookCommand('/home/u/.orca/agent-hooks/kimi-hook.sh')
+    const events = readManagedKimiHookEvents(
+      buildManagedKimiHooksBlock(command),
+      createManagedCommandMatcher('kimi-hook.sh')
+    )
+    expect([...events].sort()).toEqual([
+      'Interrupt',
+      'PermissionRequest',
+      'PostToolUse',
+      'PostToolUseFailure',
+      'PreToolUse',
+      'SessionStart',
+      'Stop',
+      'StopFailure',
+      'UserPromptSubmit'
+    ])
   })
 })

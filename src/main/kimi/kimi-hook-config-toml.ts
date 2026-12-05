@@ -60,7 +60,7 @@ function matchManagedHookTable(
   if (keysFollowGap(lines, cursor)) {
     return null
   }
-  // Raw (still-escaped) literal; createManagedCommandMatcher normalizes separators itself.
+  // Decoded command text. The matcher normalizes separators, not TOML escapes.
   const command = readTomlString(pairs.get('command'))
   if (!isManagedCommand(command)) {
     return null
@@ -81,7 +81,42 @@ function keysFollowGap(lines: readonly string[], from: number): boolean {
 
 // Basic or literal TOML string, ignoring any inline comment after it.
 function readTomlString(value: string | undefined): string | undefined {
-  return value?.match(/^"((?:[^"\\]|\\.)*)"/)?.[1] ?? value?.match(/^'([^']*)'/)?.[1]
+  const basic = value?.match(/^"((?:[^"\\]|\\.)*)"/)?.[1]
+  if (basic !== undefined) {
+    // The POSIX guard matches a plain quote; tomlBasicString writes that quote as \".
+    return unescapeTomlBasicBody(basic)
+  }
+  return value?.match(/^'([^']*)'/)?.[1]
+}
+
+const TOML_BASIC_ESCAPES: Readonly<Record<string, string>> = {
+  '"': '"',
+  '\\': '\\',
+  b: '\b',
+  f: '\f',
+  n: '\n',
+  r: '\r',
+  t: '\t'
+}
+
+function unescapeTomlBasicBody(body: string): string {
+  let result = ''
+  let index = 0
+  while (index < body.length) {
+    const char = body[index]
+    if (char === undefined) {
+      break
+    }
+    const next = body[index + 1]
+    if (char !== '\\' || next === undefined) {
+      result += char
+      index += 1
+      continue
+    }
+    result += TOML_BASIC_ESCAPES[next] ?? `\\${next}`
+    index += 2
+  }
+  return result
 }
 
 // Unreadable command-owned events must report partial, not absent; raw text cannot match a known event.
