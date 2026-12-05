@@ -13,6 +13,13 @@ export const ANTIGRAVITY_PARENT_WAKE_GRACE_MS = 2000
 type TerminalStatusEventIdentity = { paneKey: string }
 const retriedAntigravityDones = new WeakSet<TerminalStatusEventIdentity>()
 
+function piHookListsWorkingChild(payload: ParsedAgentStatusPayload): boolean {
+  return (
+    payload.agentType === 'pi' &&
+    payload.subagents?.some((child) => child.state === 'working') === true
+  )
+}
+
 function isAntigravityHelperHeldDone(
   previous: EnrichedAgentHookEventPayload,
   payload: ParsedAgentStatusPayload
@@ -108,6 +115,14 @@ export function programStatusHookYieldEndsAt(
     (payload.state === 'done' &&
       payload.sessionBoundary !== true &&
       isAgentStatusHeldOpenByChildWork(previous.payload))
+  ) {
+    return Infinity
+  }
+  // Why: Pi restates its roster without mainAgent, so a lapsed OSC done must not clear children the hook still lists.
+  if (
+    payload.state === 'done' &&
+    payload.sessionBoundary !== true &&
+    piHookListsWorkingChild(previous.payload)
   ) {
     return Infinity
   }

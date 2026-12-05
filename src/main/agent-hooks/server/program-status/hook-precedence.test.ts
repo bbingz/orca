@@ -26,6 +26,20 @@ function hookRow(
   }
 }
 
+function piHookWithChild(
+  childState: 'working' | 'idle',
+  receivedAt = 10_000
+): EnrichedAgentHookEventPayload {
+  const row = hookRow('pi', 'working', receivedAt)
+  return {
+    ...row,
+    payload: {
+      ...row.payload,
+      subagents: [{ id: 'child-1', state: childState, startedAt: receivedAt }]
+    }
+  }
+}
+
 describe('programStatusHookYieldEndsAt', () => {
   it('yields immediately when Antigravity reports OSC 7501 waiting over a working PreToolUse hook', () => {
     expect(
@@ -52,5 +66,16 @@ describe('programStatusHookYieldEndsAt', () => {
         prompt: ''
       })
     ).toBe(10_000 + HOOK_SILENCE_BEFORE_PROGRAM_STATUS_FALLBACK_MS)
+  })
+
+  it('keeps a Pi hook roster with a working child ahead of a lapsed program done', () => {
+    const done = { agentType: 'pi' as const, state: 'done' as const, prompt: '' }
+    const silence = 10_000 + HOOK_SILENCE_BEFORE_PROGRAM_STATUS_FALLBACK_MS
+    expect(programStatusHookYieldEndsAt(hookRow('pi', 'working'), done)).toBe(silence)
+    expect(programStatusHookYieldEndsAt(piHookWithChild('idle'), done)).toBe(silence)
+    expect(programStatusHookYieldEndsAt(piHookWithChild('working'), done)).toBe(Infinity)
+    expect(
+      programStatusHookYieldEndsAt(piHookWithChild('working'), { ...done, sessionBoundary: true })
+    ).toBe(silence)
   })
 })
