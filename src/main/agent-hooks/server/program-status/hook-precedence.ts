@@ -120,6 +120,7 @@ export function programStatusHookYieldEndsAt(
   }
   // Why: Pi restates its roster without mainAgent, so a lapsed OSC done must not clear children the hook still lists.
   if (
+    sameAgent &&
     payload.state === 'done' &&
     payload.sessionBoundary !== true &&
     piHookListsWorkingChild(previous.payload)

@@ -75,6 +75,13 @@ describe('programStatusHookYieldEndsAt', () => {
     expect(programStatusHookYieldEndsAt(piHookWithChild('idle'), done)).toBe(silence)
     expect(programStatusHookYieldEndsAt(piHookWithChild('working'), done)).toBe(Infinity)
     expect(
+      programStatusHookYieldEndsAt(piHookWithChild('working'), {
+        agentType: 'claude',
+        state: 'done',
+        prompt: ''
+      })
+    ).toBe(silence)
+    expect(
       programStatusHookYieldEndsAt(piHookWithChild('working'), { ...done, sessionBoundary: true })
     ).toBe(silence)
   })
