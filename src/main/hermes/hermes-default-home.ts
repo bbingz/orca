@@ -28,6 +28,14 @@ function isExistingDirectory(candidate: string): boolean {
   return statSync(candidate, { throwIfNoEntry: false })?.isDirectory() === true
 }
 
+/** A supplied env may be only the settings overlay, which omits the host's LOCALAPPDATA. */
+function localAppDataRoot(env: NodeJS.ProcessEnv | undefined): string | null {
+  if (!env || !Object.hasOwn(env, 'LOCALAPPDATA')) {
+    return null
+  }
+  return usableLocalAppData(env.LOCALAPPDATA)
+}
+
 /**
  * The Hermes home when `HERMES_HOME` is unset. Windows installs land in
  * `%LOCALAPPDATA%\hermes`, not a dotfolder in the user profile. The dotfolder
@@ -39,7 +47,10 @@ export function resolveDefaultHermesHome(input: DefaultHermesHomeInput = {}): st
   if ((input.platform ?? process.platform) !== 'win32') {
     return dotfolderHome
   }
-  const localAppData = usableLocalAppData((input.env ?? process.env).LOCALAPPDATA)
+  const supplied = input.env
+  const localAppData =
+    localAppDataRoot(supplied) ??
+    localAppDataRoot(supplied && Object.hasOwn(supplied, 'LOCALAPPDATA') ? undefined : process.env)
   if (!localAppData) {
     return dotfolderHome
   }
