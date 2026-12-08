@@ -6,12 +6,23 @@ function occupancy(events: readonly { type: string; usage?: { used?: unknown } }
   return events.flatMap((event) => (event.type === 'context.usage' ? [event.usage?.used] : []))
 }
 
-it('uses Grok _meta.totalTokens for context occupancy, not response_completed billing', () => {
+const LIVE_OCCUPANCY = {
+  kind: 'estimate',
+  capturedAt: 2,
+  usage: {
+    inputTokens: 103795,
+    outputTokens: 0,
+    cacheReadInputTokens: 0,
+    cacheCreationInputTokens: 0
+  }
+}
+
+function occupy(method: string) {
   const lane = new AcpTimelineTranslator({ sessionId: 'session-1', dialect: GROK_ACP_DIALECT })
   lane.openPrompt('prompt-1', 1)
-  const events = [
+  return [
     ...lane.notification(
-      'session/update',
+      method,
       {
         sessionId: 'session-1',
         update: {
@@ -39,16 +50,9 @@ it('uses Grok _meta.totalTokens for context occupancy, not response_completed bi
       3
     )
   ]
-  expect(occupancy(events)).toEqual([
-    {
-      kind: 'estimate',
-      capturedAt: 2,
-      usage: {
-        inputTokens: 103795,
-        outputTokens: 0,
-        cacheReadInputTokens: 0,
-        cacheCreationInputTokens: 0
-      }
-    }
-  ])
+}
+
+it('uses Grok _meta.totalTokens for context occupancy, not response_completed billing', () => {
+  expect(occupancy(occupy('session/update'))).toEqual([LIVE_OCCUPANCY])
+  expect(occupancy(occupy('x.ai/session/update'))).toEqual([LIVE_OCCUPANCY])
 })

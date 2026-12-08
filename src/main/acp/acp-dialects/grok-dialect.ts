@@ -10,6 +10,7 @@ import { grokSubagentNotification, grokToolSubagents } from './grok-subagents'
 import { grokSubagentStop } from './grok-subagent-stop'
 import { grokThreadGoalReport } from './grok-goal-updates'
 import { grokBackgroundTaskStop } from './grok-background-task-stop'
+import { grokLiveContextUsage } from './grok-context-occupancy'
 
 const tokenCount = lazyZodSchema(() => z.number().int().nonnegative())
 const toolMetaSchema = lazyZodSchema(() =>
@@ -63,17 +64,6 @@ function failureDetail(stopReason: string, result: string | null | undefined): s
 const responseSchema = lazyZodSchema(() =>
   z.object({ sessionUpdate: z.literal('response_completed') })
 )
-// response_completed.usage sums every server-side search iteration. Live occupancy is _meta.totalTokens.
-const liveContextSchema = lazyZodSchema(() =>
-  z.looseObject({
-    _meta: z.looseObject({ totalTokens: tokenCount }).nullish()
-  })
-)
-
-function liveContextTokens(params: unknown): number | undefined {
-  const parsed = liveContextSchema.safeParse(params)
-  return parsed.success ? parsed.data._meta?.totalTokens : undefined
-}
 const queueSchema = lazyZodSchema(() =>
   z.object({ sessionId: z.string(), runningPromptId: z.string().nullish() })
 )
@@ -207,14 +197,20 @@ function notification(
   const meta = turnMetaSchema.safeParse(envelope._meta)
   const completion = completionSchema.safeParse(envelope.update)
   const response = responseSchema.safeParse(envelope.update)
-  const liveTokens = liveContextTokens(params)
+  const liveUsage = grokLiveContextUsage(params, at)
   // Exhausted retries have no turn ID; attach their failure to the running turn.
   const retry = retrySchema.safeParse(envelope.update)
   const retryFailure =
     retry.success && retry.data.type === 'failed' && retry.data.message?.trim()
       ? retry.data.message
       : undefined
-  if (method !== 'session/update' && !completion.success && !response.success && !retryFailure) {
+  if (
+    method !== 'session/update' &&
+    liveUsage === undefined &&
+    !completion.success &&
+    !response.success &&
+    !retryFailure
+  ) {
     return { disposition: 'ignore' }
   }
   const turn = completion.success
@@ -229,22 +225,7 @@ function notification(
     replay: envelope._meta?.isReplay === true,
     ...(completion.success ? { end: completionEnd(completion.data, envelope._meta) } : {}),
     ...(retryFailure ? { failureDetail: retryFailure } : {}),
-    ...(liveTokens === undefined
-      ? {}
-      : {
-          usage: {
-            used: {
-              kind: 'estimate',
-              capturedAt: at,
-              usage: {
-                inputTokens: liveTokens,
-                outputTokens: 0,
-                cacheReadInputTokens: 0,
-                cacheCreationInputTokens: 0
-              }
-            }
-          }
-        })
+    ...(liveUsage === undefined ? {} : { usage: liveUsage })
   }
 }
 
