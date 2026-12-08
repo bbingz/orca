@@ -61,16 +61,19 @@ function failureDetail(stopReason: string, result: string | null | undefined): s
   return FAILED_STOP_REASONS.includes(stopReason) && result?.trim() ? result : undefined
 }
 const responseSchema = lazyZodSchema(() =>
-  z.object({
-    sessionUpdate: z.literal('response_completed'),
-    usage: z.object({
-      input_tokens: tokenCount,
-      output_tokens: tokenCount.default(0),
-      cache_read_input_tokens: tokenCount.default(0),
-      cache_creation_input_tokens: tokenCount.default(0)
-    })
+  z.object({ sessionUpdate: z.literal('response_completed') })
+)
+// response_completed.usage sums every server-side search iteration. Live occupancy is _meta.totalTokens.
+const liveContextSchema = lazyZodSchema(() =>
+  z.looseObject({
+    _meta: z.looseObject({ totalTokens: tokenCount }).nullish()
   })
 )
+
+function liveContextTokens(params: unknown): number | undefined {
+  const parsed = liveContextSchema.safeParse(params)
+  return parsed.success ? parsed.data._meta?.totalTokens : undefined
+}
 const queueSchema = lazyZodSchema(() =>
   z.object({ sessionId: z.string(), runningPromptId: z.string().nullish() })
 )
@@ -204,6 +207,7 @@ function notification(
   const meta = turnMetaSchema.safeParse(envelope._meta)
   const completion = completionSchema.safeParse(envelope.update)
   const response = responseSchema.safeParse(envelope.update)
+  const liveTokens = liveContextTokens(params)
   // Exhausted retries have no turn ID; attach their failure to the running turn.
   const retry = retrySchema.safeParse(envelope.update)
   const retryFailure =
@@ -225,22 +229,22 @@ function notification(
     replay: envelope._meta?.isReplay === true,
     ...(completion.success ? { end: completionEnd(completion.data, envelope._meta) } : {}),
     ...(retryFailure ? { failureDetail: retryFailure } : {}),
-    ...(response.success
-      ? {
+    ...(liveTokens === undefined
+      ? {}
+      : {
           usage: {
             used: {
               kind: 'estimate',
               capturedAt: at,
               usage: {
-                inputTokens: response.data.usage.input_tokens,
-                outputTokens: response.data.usage.output_tokens,
-                cacheReadInputTokens: response.data.usage.cache_read_input_tokens,
-                cacheCreationInputTokens: response.data.usage.cache_creation_input_tokens
+                inputTokens: liveTokens,
+                outputTokens: 0,
+                cacheReadInputTokens: 0,
+                cacheCreationInputTokens: 0
               }
             }
           }
-        }
-      : {})
+        })
   }
 }
 
