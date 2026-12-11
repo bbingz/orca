@@ -43,10 +43,7 @@ describe('deriveAiVaultWorkspaceScopePaths task folder root', () => {
 
   it('includes a Windows drive task folder root', () => {
     expect(
-      deriveAiVaultWorkspaceScopePaths(
-        workspace('C:\\work\\task\\repo', 'C:\\work\\task'),
-        []
-      )
+      deriveAiVaultWorkspaceScopePaths(workspace('C:\\work\\task\\repo', 'C:\\work\\task'), [])
     ).toEqual(['C:\\work\\task\\repo', 'C:\\work\\task'])
   })
 
