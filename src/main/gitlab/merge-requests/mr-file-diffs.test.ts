@@ -127,3 +127,27 @@ it('does not retry or remember the host on transient diffs failures', async () =
     'projects/team%2Fapp/merge_requests/10/diffs?per_page=100'
   ])
 })
+
+it('does not treat a 5xx with a per_page body as a rejected page size', async () => {
+  const mixed = glabFailure('glab: HTTP 500\n', '{"error":"per_page does not have a valid value"}')
+  vi.mocked(glabExecFileAsync).mockImplementation(async (args) => {
+    const endpoint = args.at(-1) ?? ''
+    if (endpoint.includes('diffs?per_page=100')) {
+      throw mixed
+    }
+    if (endpoint.includes('diffs?per_page=20')) {
+      return { stdout: JSON.stringify([changedFile]), stderr: '' }
+    }
+    throw glabFailure('glab: unexpected endpoint\n', '')
+  })
+  const projectRef = { host: 'gitlab.mixed-5xx.example', path: 'team/app' }
+
+  await expect(fetchMRFiles('/repo', projectRef, 12)).rejects.toBe(mixed)
+  await expect(fetchMRFiles('/repo', projectRef, 13)).rejects.toBe(mixed)
+
+  const endpoints = vi.mocked(glabExecFileAsync).mock.calls.map(([args]) => args.at(-1))
+  expect(endpoints).toEqual([
+    'projects/team%2Fapp/merge_requests/12/diffs?per_page=100',
+    'projects/team%2Fapp/merge_requests/13/diffs?per_page=100'
+  ])
+})

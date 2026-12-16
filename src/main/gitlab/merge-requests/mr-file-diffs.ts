@@ -81,6 +81,10 @@ function isRejectedPerPage(stderr: string): boolean {
   if (!s.includes('per_page')) {
     return false
   }
+  // glab may put HTTP 5xx on stderr and an unrelated per_page body on stdout; do not cache that.
+  if (/\bhttp 5\d\d\b/.test(s)) {
+    return false
+  }
   return (
     /\bhttp 400\b/.test(s) ||
     /\bhttp 422\b/.test(s) ||
