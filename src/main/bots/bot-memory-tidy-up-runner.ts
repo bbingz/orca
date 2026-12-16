@@ -338,9 +338,11 @@ export class BotTidyUpRunner {
         this.slots.drop(bot.id)
       }
       this.ownSessions.delete(sessionId)
-    }
-    if (!applying && !gate.deferred() && 'error' in ended) {
-      await turnOffFailedTidyUp(this.deps, bot.id, ended.error)
+      // After recording and releasing ownership — including stop()+return paths that would
+      // otherwise skip a trailing check outside try/finally (#71028 CodeRabbit).
+      if (begun && !applying && !deferred && 'error' in ended) {
+        await turnOffFailedTidyUp(this.deps, bot.id, ended.error)
+      }
     }
   }
 }
