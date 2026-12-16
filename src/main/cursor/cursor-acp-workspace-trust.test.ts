@@ -19,9 +19,7 @@ afterEach(() => {
   }
 })
 
-function partReturning(
-  args: string[]
-): {
+function partReturning(args: string[]): {
   part: StructuredAgentLaunchPartResolver<AcpStructuredLaunch>
   cwd: string
   home: string
@@ -30,7 +28,7 @@ function partReturning(
   const home = realpathSync.native(mkdtempSync(join(tmpdir(), 'orca-cursor-home-')))
   tempDirs.push(cwd, home)
   const partResult: StructuredAgentLaunchPart<AcpStructuredLaunch> = {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub fields the wrapper reads
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub only fields the trust wrapper reads
     launch: {
       spec: CURSOR_LAUNCH_SPEC,
       sessionId: 's',
@@ -40,7 +38,7 @@ function partReturning(
       args,
       fullAccess: false,
       resume: null
-    } as AcpStructuredLaunch,
+    } as unknown as AcpStructuredLaunch,
     env: { HOME: home, USERPROFILE: home },
     inheritedEnvToDelete: []
   }
@@ -51,6 +49,24 @@ function partReturning(
   }
 }
 
+function trustBasis(
+  cwd: string,
+  opts: { toolFree: boolean; readOnly: null }
+): Parameters<StructuredAgentLaunchPartResolver<AcpStructuredLaunch>>[0] {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub only basis fields the wrapper reads
+  return {
+    record: { location: { workspaceId: 'w', workspaceKind: 'repo', wslDistro: null } },
+    launchDirectory: async () => cwd,
+    toolFree: opts.toolFree,
+    readOnly: opts.readOnly
+  } as unknown as Parameters<StructuredAgentLaunchPartResolver<AcpStructuredLaunch>>[0]
+}
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: wrapper ignores identity beyond the call signature
+const trustIdentity = { sessionId: 's' } as unknown as Parameters<
+  StructuredAgentLaunchPartResolver<AcpStructuredLaunch>
+>[1]
+
 it('keeps --trust and writes .workspace-trusted when pre-trust is allowed', async () => {
   const { part, cwd, home } = partReturning(['--disable-auto-update', 'acp'])
   const wrapped = withCursorAcpWorkspaceTrust(part, {
@@ -58,13 +74,8 @@ it('keeps --trust and writes .workspace-trusted when pre-trust is allowed', asyn
     workspaceTrustRepoDecision: () => 'pre-trust'
   })
   const resolved = await wrapped(
-    {
-      record: { location: { workspaceId: 'w', workspaceKind: 'repo', wslDistro: null } },
-      launchDirectory: async () => cwd,
-      toolFree: false,
-      readOnly: null
-    } as never,
-    { sessionId: 's' } as never
+    trustBasis(cwd, { toolFree: false, readOnly: null }),
+    trustIdentity
   )
   expect(resolved.launch.args).toEqual(['--trust', '--disable-auto-update', 'acp'])
   const slug = cursorWorkspaceSlug(cwd)
@@ -80,13 +91,8 @@ it('strips --trust when the repo chose agent-asks', async () => {
     workspaceTrustRepoDecision: () => 'agent-asks'
   })
   const resolved = await wrapped(
-    {
-      record: { location: { workspaceId: 'w', workspaceKind: 'repo', wslDistro: null } },
-      launchDirectory: async () => cwd,
-      toolFree: false,
-      readOnly: null
-    } as never,
-    { sessionId: 's' } as never
+    trustBasis(cwd, { toolFree: false, readOnly: null }),
+    trustIdentity
   )
   expect(resolved.launch.args).toEqual(['--disable-auto-update', 'acp'])
 })
@@ -97,15 +103,7 @@ it('still passes --trust for tool-free runs but does not persist workspace trust
     workspaceTrustSettings: () => ({ agentWorkspaceTrustEnabled: true }),
     workspaceTrustRepoDecision: () => 'pre-trust'
   })
-  const resolved = await wrapped(
-    {
-      record: { location: { workspaceId: 'w', workspaceKind: 'repo', wslDistro: null } },
-      launchDirectory: async () => cwd,
-      toolFree: true,
-      readOnly: null
-    } as never,
-    { sessionId: 's' } as never
-  )
+  const resolved = await wrapped(trustBasis(cwd, { toolFree: true, readOnly: null }), trustIdentity)
   expect(resolved.launch.args).toEqual(['--trust', '--disable-auto-update', 'acp'])
   const slug = cursorWorkspaceSlug(cwd)
   expect(() =>

@@ -29,7 +29,7 @@ export function withCursorAcpWorkspaceTrust(
     if (preTrust) {
       const disable = args.indexOf('--disable-auto-update')
       const acp = args.indexOf('acp')
-      const at = disable >= 0 ? disable : acp >= 0 ? acp : 0
+      const at = disable !== -1 ? disable : acp !== -1 ? acp : 0
       args.splice(at, 0, '--trust')
       // Tool-free / read-only chats spawn in a throwaway folder; do not persist trust for the
       // session's durable launch directory (bot home or workspace).
