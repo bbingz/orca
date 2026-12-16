@@ -165,7 +165,9 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
         } | null
       } = { note: null }
       await runtime.bots.update(bot.id, (current) => {
-        if (!stillNeeded(current)) return null
+        if (!stillNeeded(current)) {
+          return null
+        }
         pending.note = {
           sessionId: current.chatSessionId ?? undefined,
           body: tidyUpOffNoteBody({

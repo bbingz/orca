@@ -772,7 +772,9 @@ it('shares one Tidy-up turn-off when two limit trips overlap before on saves', a
   })
   const turnOff = vi.fn(async (bot, _error, stillNeeded) => {
     await gate
-    if (!stillNeeded(bot)) return
+    if (!stillNeeded(bot)) {
+      return
+    }
     bot.tidyUp = { ...(bot.tidyUp ?? { every: 'night' as const }), on: false }
   })
   deps.turnOff = turnOff
@@ -800,7 +802,9 @@ it('skips the off note when the owner re-enabled Tidy-up before the update runs'
       ...bot,
       tidyUp: { ...(bot.tidyUp ?? { every: 'night' as const }), on: true, since: NIGHT + 1 }
     }
-    if (!stillNeeded(reenabled)) return
+    if (!stillNeeded(reenabled)) {
+      return
+    }
     bot.tidyUp = { ...(bot.tidyUp ?? { every: 'night' as const }), on: false }
   })
   deps.turnOff = turnOff
