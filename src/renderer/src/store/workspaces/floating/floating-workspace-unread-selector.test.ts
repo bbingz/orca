@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { makeStructuredChatTab } from '../../slices/tabs/tab-group.test-fixture'
+import { makeTab } from '../../terminals/testing/terminal-tab.test-fixture'
 import { selectFloatingWorkspaceHasUnread } from './floating-workspace-unread-selector'
 
 describe('selectFloatingWorkspaceHasUnread', () => {
@@ -10,11 +12,11 @@ describe('selectFloatingWorkspaceHasUnread', () => {
       tabsByWorktree: {},
       unifiedTabsByWorktree: {
         [FLOATING_TERMINAL_WORKTREE_ID]: [
-          {
+          makeStructuredChatTab({
             id: 'agent-chat-tab-v1-floating',
-            entityId: sessionId,
-            contentType: 'agent-session' as const
-          }
+            worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
+            entityId: sessionId
+          })
         ]
       },
       unreadTerminalTabs: {},
@@ -27,7 +29,9 @@ describe('selectFloatingWorkspaceHasUnread', () => {
   it('keeps terminal-tab bells lighting floating attention', () => {
     const state = {
       tabsByWorktree: {
-        [FLOATING_TERMINAL_WORKTREE_ID]: [{ id: 'term-1' }]
+        [FLOATING_TERMINAL_WORKTREE_ID]: [
+          makeTab({ id: 'term-1', worktreeId: FLOATING_TERMINAL_WORKTREE_ID })
+        ]
       },
       unifiedTabsByWorktree: {},
       unreadTerminalTabs: { 'term-1': true as const },

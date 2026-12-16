@@ -4,10 +4,7 @@ import { workspaceHasLiveMarker } from '../../slices/workspace-attention/workspa
 
 type FloatingWorkspaceUnreadState = Pick<
   AppState,
-  | 'tabsByWorktree'
-  | 'unifiedTabsByWorktree'
-  | 'unreadTerminalTabs'
-  | 'unreadAgentCompletionPanes'
+  'tabsByWorktree' | 'unifiedTabsByWorktree' | 'unreadTerminalTabs' | 'unreadAgentCompletionPanes'
 >
 
 type FloatingWorkspaceUnreadCache = {
