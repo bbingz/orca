@@ -144,6 +144,9 @@ export async function settleLateTidyUpApply(
   }
 }
 
+/** Bot ids with an in-flight auto-off so concurrent limit trips share one note. */
+const tidyUpTurningOff = new Set<string>()
+
 export async function turnOffFailedTidyUp(
   deps: Pick<BotTidyUpRunnerDeps, 'bots' | 'store' | 'turnOff'>,
   botId: string,
@@ -151,13 +154,20 @@ export async function turnOffFailedTidyUp(
 ): Promise<void> {
   const bot = deps.bots().find((entry) => entry.id === botId)
   if (
-    bot &&
-    botTidyUp(bot).on &&
-    failedLooksInARow(tidyUpRunsSinceOn(tidyUpState(deps.store.get(botId)), bot)) >=
+    !bot ||
+    !botTidyUp(bot).on ||
+    tidyUpTurningOff.has(botId) ||
+    failedLooksInARow(tidyUpRunsSinceOn(tidyUpState(deps.store.get(botId)), bot)) <
       LOOK_FAILURES_TO_TURN_OFF
   ) {
+    return
+  }
+  tidyUpTurningOff.add(botId)
+  try {
     await deps.turnOff(bot, error).catch((err: unknown) => {
       console.warn('[bots] could not turn off a failing Tidy-up', err)
     })
+  } finally {
+    tidyUpTurningOff.delete(botId)
   }
 }

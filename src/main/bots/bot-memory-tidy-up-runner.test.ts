@@ -4,6 +4,7 @@ import { LOOK_FAILURES_TO_TURN_OFF } from './bot-look-around-failures'
 import { BotLookAroundRunner, LOOK_RUN_LIMIT_MS } from './bot-look-around-runner'
 import { createBotMemoryRecord } from './bot-memory-record'
 import { UnsettledBotSessions } from './bot-unsettled-sessions'
+import { turnOffFailedTidyUp } from './bot-memory-tidy-up-completion'
 import { BotTidyUpRunner } from './bot-memory-tidy-up-runner'
 import { TIDY_UP_CONCURRENCY } from './bot-tidy-up-slots'
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
@@ -753,5 +754,32 @@ it('turns off Tidy-up when a scheduled unread-chats failure hits the look limit'
   // tidyNow still runs when off; another unread failure must not write a second off-note.
   expect(runner.tidyNow(bots[0]!.id)).toEqual({ started: true })
   await settle()
+  expect(turnOff).toHaveBeenCalledTimes(1)
+})
+
+it('shares one Tidy-up turn-off when two limit trips overlap before on saves', async () => {
+  const { bots, states, deps } = rig(1)
+  const priorRuns = Array.from({ length: LOOK_FAILURES_TO_TURN_OFF }, (_, i) => ({
+    sessionId: `prior-${i}`,
+    startedAt: NIGHT - (i + 1) * 86_400_000,
+    endedAt: NIGHT - (i + 1) * 86_400_000 + 1000,
+    error: 'failed'
+  }))
+  states.set('bot-0', { ...EMPTY_BOT_LOOK, tidyUp: { runs: priorRuns } })
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const turnOff = vi.fn(async (bot) => {
+    await gate
+    bot.tidyUp = { ...(bot.tidyUp ?? { every: 'night' as const }), on: false }
+  })
+  deps.turnOff = turnOff
+  const first = turnOffFailedTidyUp(deps, bots[0]!.id, 'unread')
+  const second = turnOffFailedTidyUp(deps, bots[0]!.id, 'unread')
+  await settle()
+  expect(turnOff).toHaveBeenCalledTimes(1)
+  release()
+  await Promise.all([first, second])
   expect(turnOff).toHaveBeenCalledTimes(1)
 })
