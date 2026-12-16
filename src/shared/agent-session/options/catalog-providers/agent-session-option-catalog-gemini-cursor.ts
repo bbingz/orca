@@ -54,6 +54,14 @@ export const CURSOR_CHAT_EFFORT_IDS: ReadonlyMap<string, string> = new Map([
   ['xhigh', 'extra-high']
 ])
 
+// Chat-server Grok generations that `cursor-agent models` only lists under `cursor-<id>-…`.
+// Newer Grok 4.7 ids stay unprefixed; keep this list mechanism-specific (not every grok-*).
+const CURSOR_PREFIXED_CHAT_MODEL_IDS = new Set(['grok-4.5', 'grok-4.6'])
+
+function cursorCliModelBase(modelId: string): string {
+  return CURSOR_PREFIXED_CHAT_MODEL_IDS.has(modelId) ? `cursor-${modelId}` : modelId
+}
+
 /** Whether an id already names a `cursor-agent models` variant rather than a chat server model. */
 function isCursorCliVariant(modelId: string): boolean {
   return [...modelId].some(
@@ -157,7 +165,7 @@ export const CURSOR_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
       (values.thinking === true || (values.thinking === undefined && (effort || fast)))
         ? '-thinking'
         : ''
-    return `${modelId}${thinking}${effort}${fast}`
+    return `${cursorCliModelBase(modelId)}${thinking}${effort}${fast}`
   },
   listModels: { command: 'cursor-agent models', parse: parseCursorCatalogModels }
 }
