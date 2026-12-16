@@ -24,8 +24,10 @@ function cursorConfigDirectory(homePath: string, env: NodeJS.ProcessEnv): string
 export const CURSOR_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'cursor',
   command: 'cursor-agent',
-  // No bypass flag; full access approves permission requests individually.
-  args: () => ['--disable-auto-update', 'acp'],
+  // `--trust` skips the first-run workspace trust prompt so ACP can start non-interactively
+  // (cursor-agent 2026.12.14+ exits with "Workspace Trust Required" otherwise). No bypass flag;
+  // full access still approves permission requests individually.
+  args: () => ['--trust', '--disable-auto-update', 'acp'],
   env: {},
   dialect: CURSOR_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('cursor')?.loginCommand ?? [],
