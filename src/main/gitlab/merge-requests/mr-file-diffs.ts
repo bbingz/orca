@@ -123,11 +123,13 @@ export async function fetchMRFiles(
     try {
       files = await readDiffs(MR_FILES_PAGE_SIZE)
     } catch (error) {
-      const stderr = extractExecError(error).stderr
-      if (classifyGlabError(stderr).type === 'not_found') {
+      // glab may put the HTTP line on stderr and the JSON body on stdout.
+      const detail = extractExecError(error)
+      const diagnostic = [detail.stderr, detail.stdout].filter(Boolean).join('\n')
+      if (classifyGlabError(diagnostic).type === 'not_found') {
         files = await readChanges()
         changesRouteHosts.add(projectRef.host)
-      } else if (isRejectedPerPage(stderr)) {
+      } else if (isRejectedPerPage(diagnostic)) {
         // max_per_page below 100; retry once with 20 and remember this host.
         try {
           files = await readDiffs(MR_FILES_FALLBACK_PAGE_SIZE)

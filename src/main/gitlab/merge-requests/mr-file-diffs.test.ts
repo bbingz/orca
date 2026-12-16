@@ -87,6 +87,23 @@ it('rethrows the original diffs error when the per_page=20 retry also fails', as
   ).rejects.toBe(rejectedHundred)
 })
 
+it('retries when the per_page rejection body is only on stdout', async () => {
+  vi.mocked(glabExecFileAsync).mockImplementation(async (args) => {
+    const endpoint = args.at(-1) ?? ''
+    if (endpoint.includes('diffs?per_page=100')) {
+      throw glabFailure('glab: HTTP 400\n', '{"error":"per_page does not have a valid value"}')
+    }
+    if (endpoint.includes('diffs?per_page=20')) {
+      return { stdout: JSON.stringify([changedFile]), stderr: '' }
+    }
+    throw glabFailure('glab: unexpected endpoint\n', '')
+  })
+
+  await expect(
+    fetchMRFiles('/repo', { host: 'gitlab.stdout-body.example', path: 'team/app' }, 11)
+  ).resolves.toMatchObject([{ path: 'src/app.ts', status: 'modified', additions: 1, deletions: 1 }])
+})
+
 it('does not retry or remember the host on transient diffs failures', async () => {
   const transient = glabFailure('glab: HTTP 500\n', '{"error":"500"}')
   vi.mocked(glabExecFileAsync).mockImplementation(async (args) => {
