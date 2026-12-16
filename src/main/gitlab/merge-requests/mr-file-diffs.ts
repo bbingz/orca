@@ -68,8 +68,12 @@ function mapMRFile(raw: RawMRFile): GitLabMRFile {
 
 // Bound the visible snapshot to one page of GitLab's paginated diffs.
 const MR_FILES_PAGE_SIZE = 100
+// Self-hosted GitLab often sets max_per_page to 20; stock GitLab allows 100.
+const MR_FILES_FALLBACK_PAGE_SIZE = 20
 // GitLab before 15.7 lacks the diffs route; skip its 404 once the changes route has worked.
 const changesRouteHosts = new Set<string>()
+// Hosts whose diffs route rejected per_page=100; keep using the fallback size.
+const cappedPerPageHosts = new Set<string>()
 
 export async function fetchMRFiles(
   repoPath: string,
@@ -89,6 +93,8 @@ export async function fetchMRFiles(
     )
     return JSON.parse(stdout)
   }
+  const readDiffs = async (perPage: number): Promise<RawMRFile[]> =>
+    readJson<RawMRFile[]>(`diffs?per_page=${perPage}`)
   const readChanges = async (): Promise<RawMRFile[]> => {
     // The legacy payload is the MR with its file entries under changes; it is not paginated.
     const data = await readJson<{ changes?: RawMRFile[] }>('changes')
@@ -97,15 +103,24 @@ export async function fetchMRFiles(
   let files: RawMRFile[]
   if (changesRouteHosts.has(projectRef.host)) {
     files = await readChanges()
+  } else if (cappedPerPageHosts.has(projectRef.host)) {
+    files = await readDiffs(MR_FILES_FALLBACK_PAGE_SIZE)
   } else {
     try {
-      files = await readJson<RawMRFile[]>(`diffs?per_page=${MR_FILES_PAGE_SIZE}`)
+      files = await readDiffs(MR_FILES_PAGE_SIZE)
     } catch (error) {
-      if (classifyGlabError(extractExecError(error).stderr).type !== 'not_found') {
-        throw error
+      if (classifyGlabError(extractExecError(error).stderr).type === 'not_found') {
+        files = await readChanges()
+        changesRouteHosts.add(projectRef.host)
+      } else {
+        // Rejected per_page (common when max_per_page < 100); retry once with 20.
+        try {
+          files = await readDiffs(MR_FILES_FALLBACK_PAGE_SIZE)
+          cappedPerPageHosts.add(projectRef.host)
+        } catch {
+          throw error
+        }
       }
-      files = await readChanges()
-      changesRouteHosts.add(projectRef.host)
     }
   }
   return files.map(mapMRFile).filter((file) => file.path)

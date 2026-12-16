@@ -40,3 +40,49 @@ it('reads the changes route on GitLab before 15.7 and remembers the host', async
     'projects/team%2Fapp/merge_requests/8/changes'
   ])
 })
+
+it('retries diffs with per_page=20 when the host rejects 100 and remembers the host', async () => {
+  vi.mocked(glabExecFileAsync).mockImplementation(async (args) => {
+    const endpoint = args.at(-1) ?? ''
+    if (endpoint.includes('diffs?per_page=100')) {
+      throw glabFailure(
+        'glab: HTTP 400\nper_page does not have a valid value\n',
+        '{"error":"per_page does not have a valid value"}'
+      )
+    }
+    if (endpoint.includes('diffs?per_page=20')) {
+      return { stdout: JSON.stringify([changedFile]), stderr: '' }
+    }
+    throw glabFailure('glab: unexpected endpoint\n', '')
+  })
+  const projectRef = { host: 'gitlab.capped.example', path: 'team/app' }
+
+  const expected = [{ path: 'src/app.ts', status: 'modified', additions: 1, deletions: 1 }]
+  await expect(fetchMRFiles('/repo', projectRef, 7)).resolves.toMatchObject(expected)
+  await expect(fetchMRFiles('/repo', projectRef, 8)).resolves.toMatchObject(expected)
+
+  const endpoints = vi.mocked(glabExecFileAsync).mock.calls.map(([args]) => args.at(-1))
+  expect(endpoints).toEqual([
+    'projects/team%2Fapp/merge_requests/7/diffs?per_page=100',
+    'projects/team%2Fapp/merge_requests/7/diffs?per_page=20',
+    'projects/team%2Fapp/merge_requests/8/diffs?per_page=20'
+  ])
+})
+
+it('rethrows the original diffs error when the per_page=20 retry also fails', async () => {
+  const rejectedHundred = glabFailure(
+    'glab: HTTP 400\nper_page does not have a valid value\n',
+    '{"error":"per_page does not have a valid value"}'
+  )
+  vi.mocked(glabExecFileAsync).mockImplementation(async (args) => {
+    const endpoint = args.at(-1) ?? ''
+    if (endpoint.includes('diffs?per_page=100')) {
+      throw rejectedHundred
+    }
+    throw glabFailure('glab: HTTP 500\n', '{"error":"500"}')
+  })
+
+  await expect(
+    fetchMRFiles('/repo', { host: 'gitlab.retry-fail.example', path: 'team/app' }, 9)
+  ).rejects.toBe(rejectedHundred)
+})
