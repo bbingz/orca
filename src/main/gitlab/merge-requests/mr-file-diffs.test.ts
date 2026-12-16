@@ -86,3 +86,27 @@ it('rethrows the original diffs error when the per_page=20 retry also fails', as
     fetchMRFiles('/repo', { host: 'gitlab.retry-fail.example', path: 'team/app' }, 9)
   ).rejects.toBe(rejectedHundred)
 })
+
+it('does not retry or remember the host on transient diffs failures', async () => {
+  const transient = glabFailure('glab: HTTP 500\n', '{"error":"500"}')
+  vi.mocked(glabExecFileAsync).mockImplementation(async (args) => {
+    const endpoint = args.at(-1) ?? ''
+    if (endpoint.includes('diffs?per_page=100')) {
+      throw transient
+    }
+    if (endpoint.includes('diffs?per_page=20')) {
+      return { stdout: JSON.stringify([changedFile]), stderr: '' }
+    }
+    throw glabFailure('glab: unexpected endpoint\n', '')
+  })
+  const projectRef = { host: 'gitlab.transient.example', path: 'team/app' }
+
+  await expect(fetchMRFiles('/repo', projectRef, 9)).rejects.toBe(transient)
+  await expect(fetchMRFiles('/repo', projectRef, 10)).rejects.toBe(transient)
+
+  const endpoints = vi.mocked(glabExecFileAsync).mock.calls.map(([args]) => args.at(-1))
+  expect(endpoints).toEqual([
+    'projects/team%2Fapp/merge_requests/9/diffs?per_page=100',
+    'projects/team%2Fapp/merge_requests/10/diffs?per_page=100'
+  ])
+})

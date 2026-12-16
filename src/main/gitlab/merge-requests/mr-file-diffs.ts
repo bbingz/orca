@@ -75,6 +75,20 @@ const changesRouteHosts = new Set<string>()
 // Hosts whose diffs route rejected per_page=100; keep using the fallback size.
 const cappedPerPageHosts = new Set<string>()
 
+/** True only when GitLab rejected the per_page value (not auth/network/5xx). */
+function isRejectedPerPage(stderr: string): boolean {
+  const s = stderr.toLowerCase()
+  if (!s.includes('per_page')) {
+    return false
+  }
+  return (
+    /\bhttp 400\b/.test(s) ||
+    /\bhttp 422\b/.test(s) ||
+    s.includes('unprocessable') ||
+    s.includes('valid value')
+  )
+}
+
 export async function fetchMRFiles(
   repoPath: string,
   projectRef: ProjectRef,
@@ -109,17 +123,20 @@ export async function fetchMRFiles(
     try {
       files = await readDiffs(MR_FILES_PAGE_SIZE)
     } catch (error) {
-      if (classifyGlabError(extractExecError(error).stderr).type === 'not_found') {
+      const stderr = extractExecError(error).stderr
+      if (classifyGlabError(stderr).type === 'not_found') {
         files = await readChanges()
         changesRouteHosts.add(projectRef.host)
-      } else {
-        // Rejected per_page (common when max_per_page < 100); retry once with 20.
+      } else if (isRejectedPerPage(stderr)) {
+        // max_per_page below 100; retry once with 20 and remember this host.
         try {
           files = await readDiffs(MR_FILES_FALLBACK_PAGE_SIZE)
           cappedPerPageHosts.add(projectRef.host)
         } catch {
           throw error
         }
+      } else {
+        throw error
       }
     }
   }
