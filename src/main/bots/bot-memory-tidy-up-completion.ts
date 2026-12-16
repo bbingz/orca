@@ -1,6 +1,6 @@
 import type { Bot } from '../../shared/bot-types'
 import type { BotMemoryHistoryRow } from '../../shared/bots/bot-memory-history'
-import { tidyUpChangeCount } from '../../shared/bots/bot-tidy-up'
+import { botTidyUp, tidyUpChangeCount } from '../../shared/bots/bot-tidy-up'
 import { failedLooksInARow, LOOK_FAILURES_TO_TURN_OFF } from './bot-look-around-failures'
 import type { applyTidyUpDraft } from './bot-memory-tidy-up-apply'
 import { tidyUpFailureIsQuiet, tidyUpRunsSinceOn } from './bot-memory-tidy-up-failures'
@@ -152,6 +152,7 @@ export async function turnOffFailedTidyUp(
   const bot = deps.bots().find((entry) => entry.id === botId)
   if (
     bot &&
+    botTidyUp(bot).on &&
     failedLooksInARow(tidyUpRunsSinceOn(tidyUpState(deps.store.get(botId)), bot)) >=
       LOOK_FAILURES_TO_TURN_OFF
   ) {

@@ -729,7 +729,7 @@ it('records a scheduled unread-chats failure so the night stops retrying (#70980
 })
 
 it('turns off Tidy-up when a scheduled unread-chats failure hits the look limit', async () => {
-  const { states, deps } = rig(1)
+  const { bots, states, deps } = rig(1)
   const priorRuns = Array.from({ length: LOOK_FAILURES_TO_TURN_OFF - 1 }, (_, i) => ({
     sessionId: `prior-${i}`,
     startedAt: NIGHT - (i + 2) * 86_400_000,
@@ -740,12 +740,18 @@ it('turns off Tidy-up when a scheduled unread-chats failure hits the look limit'
   deps.newChats = async () => {
     throw new Error('journal read reply (point) exceeds 67108864 bytes')
   }
-  const turnOff = vi.fn(async () => {})
+  const turnOff = vi.fn(async (bot) => {
+    bot.tidyUp = { ...(bot.tidyUp ?? { every: 'night' as const }), on: false }
+  })
   deps.turnOff = turnOff
   const runner = new BotTidyUpRunner(deps)
   await runner.tick()
   await settle()
   const after = tidyUpState(states.get('bot-0') ?? {})
   expect(after.runs.at(-1)?.error).toBe(TIDY_UP_FAILURES.unreadChats)
+  expect(turnOff).toHaveBeenCalledTimes(1)
+  // tidyNow still runs when off; another unread failure must not write a second off-note.
+  expect(runner.tidyNow(bots[0]!.id)).toEqual({ started: true })
+  await settle()
   expect(turnOff).toHaveBeenCalledTimes(1)
 })
