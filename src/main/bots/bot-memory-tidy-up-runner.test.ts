@@ -7,7 +7,12 @@ import { UnsettledBotSessions } from './bot-unsettled-sessions'
 import { BotTidyUpRunner } from './bot-memory-tidy-up-runner'
 import { TIDY_UP_CONCURRENCY } from './bot-tidy-up-slots'
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
-import { TIDY_UP_RUN_LIMIT_MS, tidyUpState } from './bot-memory-tidy-up'
+import {
+  TIDY_UP_FAILURES,
+  TIDY_UP_RUN_LIMIT_MS,
+  tidyUpOwed,
+  tidyUpState
+} from './bot-memory-tidy-up'
 import type { BotTurnEnd } from './bot-run-turn-watch'
 import { EMPTY_BOT_LOOK, type BotLookState } from './bot-look-around-state'
 import type { TidyUpFiles } from './bot-memory-ops-pilot'
@@ -706,4 +711,19 @@ it('runs each bot after its own custom time and keeps the concurrency limit acro
     end({ outcome: 'failure', message: '' })
   }
   await settle()
+})
+
+it('records a scheduled unread-chats failure so the night stops retrying (#70980)', async () => {
+  const { bots, states, deps } = rig(1)
+  deps.newChats = async () => {
+    throw new Error('journal read reply (point) exceeds 67108864 bytes')
+  }
+  const runner = new BotTidyUpRunner(deps)
+  await runner.tick()
+  await settle()
+  const after = tidyUpState(states.get('bot-0') ?? {})
+  expect(after.runs).toHaveLength(1)
+  expect(after.runs[0]?.error).toBe(TIDY_UP_FAILURES.unreadChats)
+  expect(after.through).toBeUndefined()
+  expect(tidyUpOwed(bots[0]!, after, NIGHT + 60_000)).toBe(false)
 })

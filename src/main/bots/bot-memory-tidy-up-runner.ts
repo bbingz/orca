@@ -204,12 +204,11 @@ export class BotTidyUpRunner {
           return null
         })
       let chats = await readChats()
-      // Unread chats are never skipped: the watermark stays, and a scheduled run tries again on a
-      // later tick. Tidy now says why it stopped.
+      // Unread chats are never skipped: the watermark stays. Record the failure so a scheduled
+      // night takes its slot instead of retrying every minute with no error (#70980). Tidy now
+      // already surfaced tidyUpUnreadChats the same way.
       if (chats === null) {
-        if (by === 'now') {
-          stop(TIDY_UP_FAILURES.unreadChats)
-        }
+        stop(TIDY_UP_FAILURES.unreadChats)
         return
       }
       if (chats.length === 0 && by === 'scheduled') {
