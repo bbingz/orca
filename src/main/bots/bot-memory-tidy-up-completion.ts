@@ -147,26 +147,34 @@ export async function settleLateTidyUpApply(
 /** Bot ids with an in-flight auto-off so concurrent limit trips share one note. */
 const tidyUpTurningOff = new Set<string>()
 
+function tidyUpStillNeedsAutoOff(
+  deps: Pick<BotTidyUpRunnerDeps, 'store'>,
+  bot: Bot,
+  botId: string
+): boolean {
+  return (
+    botTidyUp(bot).on &&
+    failedLooksInARow(tidyUpRunsSinceOn(tidyUpState(deps.store.get(botId)), bot)) >=
+      LOOK_FAILURES_TO_TURN_OFF
+  )
+}
+
 export async function turnOffFailedTidyUp(
   deps: Pick<BotTidyUpRunnerDeps, 'bots' | 'store' | 'turnOff'>,
   botId: string,
   error: string
 ): Promise<void> {
   const bot = deps.bots().find((entry) => entry.id === botId)
-  if (
-    !bot ||
-    !botTidyUp(bot).on ||
-    tidyUpTurningOff.has(botId) ||
-    failedLooksInARow(tidyUpRunsSinceOn(tidyUpState(deps.store.get(botId)), bot)) <
-      LOOK_FAILURES_TO_TURN_OFF
-  ) {
+  if (!bot || tidyUpTurningOff.has(botId) || !tidyUpStillNeedsAutoOff(deps, bot, botId)) {
     return
   }
   tidyUpTurningOff.add(botId)
   try {
-    await deps.turnOff(bot, error).catch((err: unknown) => {
-      console.warn('[bots] could not turn off a failing Tidy-up', err)
-    })
+    await deps
+      .turnOff(bot, error, (current) => tidyUpStillNeedsAutoOff(deps, current, botId))
+      .catch((err: unknown) => {
+        console.warn('[bots] could not turn off a failing Tidy-up', err)
+      })
   } finally {
     tidyUpTurningOff.delete(botId)
   }

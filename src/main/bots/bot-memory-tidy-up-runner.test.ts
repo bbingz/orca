@@ -770,8 +770,9 @@ it('shares one Tidy-up turn-off when two limit trips overlap before on saves', a
   const gate = new Promise<void>((resolve) => {
     release = resolve
   })
-  const turnOff = vi.fn(async (bot) => {
+  const turnOff = vi.fn(async (bot, _error, stillNeeded) => {
     await gate
+    if (!stillNeeded(bot)) return
     bot.tidyUp = { ...(bot.tidyUp ?? { every: 'night' as const }), on: false }
   })
   deps.turnOff = turnOff
@@ -782,4 +783,28 @@ it('shares one Tidy-up turn-off when two limit trips overlap before on saves', a
   release()
   await Promise.all([first, second])
   expect(turnOff).toHaveBeenCalledTimes(1)
+})
+
+it('skips the off note when the owner re-enabled Tidy-up before the update runs', async () => {
+  const { bots, states, deps } = rig(1)
+  const priorRuns = Array.from({ length: LOOK_FAILURES_TO_TURN_OFF }, (_, i) => ({
+    sessionId: `prior-${i}`,
+    startedAt: NIGHT - (i + 1) * 86_400_000,
+    endedAt: NIGHT - (i + 1) * 86_400_000 + 1000,
+    error: 'failed'
+  }))
+  states.set('bot-0', { ...EMPTY_BOT_LOOK, tidyUp: { runs: priorRuns } })
+  const turnOff = vi.fn(async (bot, _error, stillNeeded) => {
+    // Owner turned it back on (new since) while auto-off waited on the bot write queue.
+    const reenabled = {
+      ...bot,
+      tidyUp: { ...(bot.tidyUp ?? { every: 'night' as const }), on: true, since: NIGHT + 1 }
+    }
+    if (!stillNeeded(reenabled)) return
+    bot.tidyUp = { ...(bot.tidyUp ?? { every: 'night' as const }), on: false }
+  })
+  deps.turnOff = turnOff
+  await turnOffFailedTidyUp(deps, bots[0]!.id, 'unread')
+  expect(turnOff).toHaveBeenCalledTimes(1)
+  expect(bots[0]!.tidyUp?.on).not.toBe(false)
 })
