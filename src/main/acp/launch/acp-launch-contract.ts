@@ -137,6 +137,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
     pluginDirs: readonly string[]
     additionalDirs?: readonly string[]
     model?: string
+    /** Cursor ACP: pass `--trust` when Orca may pre-trust this workspace (default true). */
+    preTrustWorkspace?: boolean
   }): string[]
   /** Filters user `agentDefaultArgs` down to flags compatible with this ACP server subcommand. */
   userLaunchArgs?(

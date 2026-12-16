@@ -25,9 +25,14 @@ export const CURSOR_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'cursor',
   command: 'cursor-agent',
   // `--trust` skips the first-run workspace trust prompt so ACP can start non-interactively
-  // (cursor-agent 2026.12.14+ exits with "Workspace Trust Required" otherwise). No bypass flag;
-  // full access still approves permission requests individually.
-  args: () => ['--trust', '--disable-auto-update', 'acp'],
+  // (cursor-agent 2026.12.14+ exits with "Workspace Trust Required" otherwise). Omit it when the
+  // user disabled Agent Folder Trust or chose "Let agents ask". No bypass flag; full access still
+  // approves permission requests individually.
+  args: ({ preTrustWorkspace = true }) => [
+    ...(preTrustWorkspace ? (['--trust'] as const) : []),
+    '--disable-auto-update',
+    'acp'
+  ],
   env: {},
   dialect: CURSOR_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('cursor')?.loginCommand ?? [],

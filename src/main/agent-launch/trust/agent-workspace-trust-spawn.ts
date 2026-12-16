@@ -119,9 +119,10 @@ export function applyAgentWorkspaceTrustToSpawn(
 }
 
 /** Chats start their agent without a trust prompt: read-only Codex chats need folder trust to load
- *  .codex config, and Claude Chat drops a folder's .claude/settings.json allow rules without it. */
+ *  .codex config, Claude Chat drops a folder's .claude/settings.json allow rules without it, and
+ *  Cursor ACP still needs the `.workspace-trusted` marker beside its `--trust` launch flag. */
 export async function applyStructuredChatWorkspaceTrust(
-  preset: 'claude' | 'codex',
+  preset: 'claude' | 'codex' | 'cursor',
   args: {
     workspacePath: string
     launchEnv: Record<string, string | undefined>
