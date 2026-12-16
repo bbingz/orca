@@ -201,9 +201,7 @@ function createAcpAdapter(
       logger: deps.logger
     })
     const part =
-      spec.agent === 'cursor'
-        ? withCursorAcpWorkspaceTrust(rawPart, deps.workspaceTrust)
-        : rawPart
+      spec.agent === 'cursor' ? withCursorAcpWorkspaceTrust(rawPart, deps.workspaceTrust) : rawPart
     return new AcpStructuredSessionAdapter({
       spec,
       textTaskLaunch: {
