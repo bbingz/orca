@@ -31,18 +31,22 @@ export function withCursorAcpWorkspaceTrust(
       const acp = args.indexOf('acp')
       const at = disable >= 0 ? disable : acp >= 0 ? acp : 0
       args.splice(at, 0, '--trust')
-      try {
-        const cwd = await basis.launchDirectory()
-        await applyStructuredChatWorkspaceTrust('cursor', {
-          workspacePath: cwd,
-          launchEnv: resolved.env,
-          envIsComplete: true,
-          wslDistro: basis.record.location.wslDistro,
-          settings,
-          repoDecision
-        })
-      } catch (error) {
-        console.warn('[agent-trust] cursor chat trust write failed', error)
+      // Tool-free / read-only chats spawn in a throwaway folder; do not persist trust for the
+      // session's durable launch directory (bot home or workspace).
+      if (!basis.toolFree && basis.readOnly === null) {
+        try {
+          const cwd = await basis.launchDirectory()
+          await applyStructuredChatWorkspaceTrust('cursor', {
+            workspacePath: cwd,
+            launchEnv: resolved.env,
+            envIsComplete: true,
+            wslDistro: basis.record.location.wslDistro,
+            settings,
+            repoDecision
+          })
+        } catch (error) {
+          console.warn('[agent-trust] cursor chat trust write failed', error)
+        }
       }
     }
     return { ...resolved, launch: { ...resolved.launch, args } }

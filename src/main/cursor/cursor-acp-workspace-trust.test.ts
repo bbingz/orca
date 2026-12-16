@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -26,8 +26,8 @@ function partReturning(
   cwd: string
   home: string
 } {
-  const cwd = mkdtempSync(join(tmpdir(), 'orca-cursor-acp-trust-'))
-  const home = mkdtempSync(join(tmpdir(), 'orca-cursor-home-'))
+  const cwd = realpathSync.native(mkdtempSync(join(tmpdir(), 'orca-cursor-acp-trust-')))
+  const home = realpathSync.native(mkdtempSync(join(tmpdir(), 'orca-cursor-home-')))
   tempDirs.push(cwd, home)
   const partResult: StructuredAgentLaunchPart<AcpStructuredLaunch> = {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub fields the wrapper reads
@@ -52,7 +52,7 @@ function partReturning(
 }
 
 it('keeps --trust and writes .workspace-trusted when pre-trust is allowed', async () => {
-  const { part, cwd, home } = partReturning(['--trust', '--disable-auto-update', 'acp'])
+  const { part, cwd, home } = partReturning(['--disable-auto-update', 'acp'])
   const wrapped = withCursorAcpWorkspaceTrust(part, {
     workspaceTrustSettings: () => ({ agentWorkspaceTrustEnabled: true }),
     workspaceTrustRepoDecision: () => 'pre-trust'
@@ -60,7 +60,9 @@ it('keeps --trust and writes .workspace-trusted when pre-trust is allowed', asyn
   const resolved = await wrapped(
     {
       record: { location: { workspaceId: 'w', workspaceKind: 'repo', wslDistro: null } },
-      launchDirectory: async () => cwd
+      launchDirectory: async () => cwd,
+      toolFree: false,
+      readOnly: null
     } as never,
     { sessionId: 's' } as never
   )
@@ -80,9 +82,33 @@ it('strips --trust when the repo chose agent-asks', async () => {
   const resolved = await wrapped(
     {
       record: { location: { workspaceId: 'w', workspaceKind: 'repo', wslDistro: null } },
-      launchDirectory: async () => cwd
+      launchDirectory: async () => cwd,
+      toolFree: false,
+      readOnly: null
     } as never,
     { sessionId: 's' } as never
   )
   expect(resolved.launch.args).toEqual(['--disable-auto-update', 'acp'])
+})
+
+it('still passes --trust for tool-free runs but does not persist workspace trust', async () => {
+  const { part, cwd, home } = partReturning(['--disable-auto-update', 'acp'])
+  const wrapped = withCursorAcpWorkspaceTrust(part, {
+    workspaceTrustSettings: () => ({ agentWorkspaceTrustEnabled: true }),
+    workspaceTrustRepoDecision: () => 'pre-trust'
+  })
+  const resolved = await wrapped(
+    {
+      record: { location: { workspaceId: 'w', workspaceKind: 'repo', wslDistro: null } },
+      launchDirectory: async () => cwd,
+      toolFree: true,
+      readOnly: null
+    } as never,
+    { sessionId: 's' } as never
+  )
+  expect(resolved.launch.args).toEqual(['--trust', '--disable-auto-update', 'acp'])
+  const slug = cursorWorkspaceSlug(cwd)
+  expect(() =>
+    readFileSync(join(home, '.cursor', 'projects', slug!, '.workspace-trusted'), 'utf-8')
+  ).toThrow()
 })
