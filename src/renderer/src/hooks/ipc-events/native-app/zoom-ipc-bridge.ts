@@ -1,3 +1,4 @@
+import { nativeChatOwnsFontZoom } from '@/components/native-chat/appearance/native-chat-font-size'
 import { writeNativeChatFontSize } from '@/components/native-chat/appearance/native-chat-font-size-write'
 import { applyUIZoom } from '@/app-shell/chrome/ui-zoom'
 import { shortcutPlatform } from '@/app-shell/chrome/app-window-chrome'
@@ -46,10 +47,13 @@ export function registerZoomIpcBridge(unsubs: (() => void)[]): void {
         activeElement: document.activeElement
       })
       if (target === 'chat') {
-        void writeNativeChatFontSize(
-          direction === 'in' ? 'increase' : direction === 'out' ? 'decrease' : 'reset'
-        )
-        return
+        // Matching terminal interface owns chat text size; fall through to UI zoom instead of no-op.
+        if (nativeChatOwnsFontZoom(settings?.nativeChatAppearance)) {
+          void writeNativeChatFontSize(
+            direction === 'in' ? 'increase' : direction === 'out' ? 'decrease' : 'reset'
+          )
+          return
+        }
       }
       if (target === 'terminal') {
         return

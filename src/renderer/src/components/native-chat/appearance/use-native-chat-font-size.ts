@@ -1,5 +1,5 @@
 import { useEffect, type RefObject } from 'react'
-import { chatFontSizeActionForEvent } from './native-chat-font-size'
+import { chatFontSizeActionForEvent, nativeChatOwnsFontZoom } from './native-chat-font-size'
 import { writeNativeChatFontSize } from './native-chat-font-size-write'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
@@ -23,6 +23,10 @@ export function useNativeChatFontSize(
         rootRef?.current &&
         (!(e.target instanceof Node) || !rootRef.current.contains(e.target))
       ) {
+        return
+      }
+      // Matching terminal interface locks chat text size; do not swallow the zoom chord.
+      if (!nativeChatOwnsFontZoom(useAppStore.getState().settings?.nativeChatAppearance)) {
         return
       }
       const action = chatFontSizeActionForEvent(e, platform, useAppStore.getState().keybindings)
