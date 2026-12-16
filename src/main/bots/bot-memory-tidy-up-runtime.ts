@@ -157,10 +157,16 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
     noteTidied: (bot, note) =>
       writeInChat(bot.chatSessionId ?? undefined, tidyUpNoteBody(note), 'tidy-up'),
     turnOff: async (bot, lastError, stillNeeded) => {
-      let offNote: { sessionId: string | undefined; body: string } | null = null
+      // Mutable holder: assignment inside update() is invisible to outer control-flow narrowing.
+      const pending: {
+        note: {
+          sessionId: string | undefined
+          body: ReturnType<typeof tidyUpOffNoteBody>
+        } | null
+      } = { note: null }
       await runtime.bots.update(bot.id, (current) => {
         if (!stillNeeded(current)) return null
-        offNote = {
+        pending.note = {
           sessionId: current.chatSessionId ?? undefined,
           body: tidyUpOffNoteBody({
             botId: current.id,
@@ -171,8 +177,8 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
         }
         return { tidyUp: { on: false } }
       })
-      if (offNote) {
-        writeInChat(offNote.sessionId, offNote.body, 'tidy-up')
+      if (pending.note) {
+        writeInChat(pending.note.sessionId, pending.note.body, 'tidy-up')
       }
     },
     power: systemBackgroundRunPower(),
