@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { buildHarnessSwitcherChatEntries } from './native-chat-harness-switcher-options'
+import {
+  buildHarnessSwitcherChatEntries,
+  liveHarnessPick
+} from './native-chat-harness-switcher-options'
 import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentPickerModels } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-catalog'
 import type { SessionOptionDescriptor } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
@@ -199,5 +202,81 @@ describe('buildHarnessSwitcherChatEntries', () => {
     expect(models.map((item) => item.id)).toEqual(['openai/gpt-6.2-astra', 'openai/gpt-6.3-astra'])
     expect(models[0]?.efforts).toEqual([{ value: 'high', label: 'high' }])
     expect(models[1]?.label).toBe('GPT-6.3 Astra')
+  })
+})
+
+describe('liveHarnessPick', () => {
+  it.each(['default', 'unknown'] as const)(
+    'persists the displayed %s model when explicitly picked so a stale cursor model can be overridden',
+    (valueSource) => {
+      const model: SessionOptionDescriptor = { ...liveModel, valueSource }
+      const effort: SessionOptionDescriptor = { ...liveEffort, valueSource: 'default' }
+      expect(
+        liveHarnessPick(
+          { model: 'claude-sonnet-4-6', effort: 'high' },
+          [model, effort],
+          undefined,
+          true
+        )
+      ).toEqual([[model, 'claude-sonnet-4-6']])
+    }
+  )
+
+  it('persists a defaulted model ahead of a changed effort when both come from an explicit model pick', () => {
+    const model: SessionOptionDescriptor = { ...liveModel, valueSource: 'default' }
+    const effort: SessionOptionDescriptor = { ...liveEffort, valueSource: 'default' }
+    expect(
+      liveHarnessPick(
+        { model: 'claude-sonnet-4-6', effort: 'medium' },
+        [model, effort],
+        undefined,
+        true
+      )
+    ).toEqual([
+      [model, 'claude-sonnet-4-6'],
+      [effort, 'medium']
+    ])
+  })
+
+  it('does not pin a defaulted model on non-model edits such as changing effort or re-selecting speed', () => {
+    const model: SessionOptionDescriptor = { ...liveModel, valueSource: 'default' }
+    const effort: SessionOptionDescriptor = { ...liveEffort, valueSource: 'default' }
+    expect(
+      liveHarnessPick(
+        { model: 'claude-sonnet-4-6', effort: 'medium' },
+        [model, effort],
+        undefined,
+        false
+      )
+    ).toEqual([[effort, 'medium']])
+    expect(
+      liveHarnessPick(
+        { model: 'claude-sonnet-4-6', effort: 'high', serviceTier: 'fast' },
+        [model, effort, liveServiceTier],
+        undefined,
+        false
+      )
+    ).toEqual([])
+  })
+
+  it.each(['reported', 'applied'] as const)(
+    'stays a no-op when re-selecting an already %s model',
+    (valueSource) => {
+      const model: SessionOptionDescriptor = { ...liveModel, valueSource }
+      const effort: SessionOptionDescriptor = { ...liveEffort, valueSource: 'default' }
+      expect(
+        liveHarnessPick(
+          { model: 'claude-sonnet-4-6', effort: 'high' },
+          [model, effort],
+          undefined,
+          true
+        )
+      ).toEqual([])
+    }
+  )
+
+  it('ignores an unsettable defaulted model even when explicitly picked', () => {
+    const model: SessionOptionDescriptor = { ...liveModel, valueSource: 'default', settable: false }
+    expect(liveHarnessPick({ model: 'claude-sonnet-4-6' }, [model], undefined, true)).toEqual([])
   })
 })

@@ -91,14 +91,20 @@ export function harnessSwitcherValue(
 export function liveHarnessPick(
   picked: Record<string, string> | undefined,
   live: readonly SessionOptionDescriptor[],
-  entry: AgentPickerEntry | undefined
+  entry: AgentPickerEntry | undefined,
+  modelPicked = false
 ): [SessionOptionDescriptor, SessionOptionValue][] {
   return Object.entries(picked ?? {})
     .filter(([id]) => PICKED_IDS.has(id))
     .sort(([a], [b]) => Number(b === 'model') - Number(a === 'model'))
-    .flatMap(([id, value]) => {
+    .flatMap(([id, value]): [SessionOptionDescriptor, SessionOptionValue][] => {
       const row = live.find((candidate) => candidate.id === id)
-      if (!row || row.action || descriptorValue(row) === value) {
+      // Explicit re-selection of a defaulted/unknown model must still persist to override a stale resume cursor.
+      const repick =
+        modelPicked &&
+        row?.id === 'model' &&
+        (row.valueSource === 'unknown' || row.valueSource === 'default')
+      if (!row || row.action || (descriptorValue(row) === value && !repick)) {
         return []
       }
       if (!row.settable && !codexPickerOffersEffort(entry, live, picked, row)) {

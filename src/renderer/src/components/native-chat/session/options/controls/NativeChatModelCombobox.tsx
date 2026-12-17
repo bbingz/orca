@@ -109,11 +109,7 @@ export function NativeChatModelCombobox({
         legacy={Boolean(searching && choice.legacy)}
         current={current}
         disabled={readOnly}
-        onSelect={() => {
-          if (!current) {
-            onSelect(choice.value)
-          }
-        }}
+        onSelect={() => onSelect(choice.value)}
       />
     )
   }
