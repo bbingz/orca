@@ -213,3 +213,30 @@ it('persists a defaulted model on combined search picks and Enter, without pinni
   await act(async () => fireEvent.click(standardItem))
   expect(onSpeedSet).not.toHaveBeenCalled()
 })
+
+it('persists a defaulted model when picked from search while browsing another agent pane', async () => {
+  for (const [valueSource, method, shouldWrite] of [
+    ['default', 'click', true],
+    ['default', 'enter', true],
+    ['unknown', 'click', true],
+    ['reported', 'click', false]
+  ] as const) {
+    cleanup()
+    const onSet = vi.fn()
+    render(<Harness snapshot={[{ ...DEFAULT_MODEL, valueSource }]} onSet={onSet} />)
+    await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+    await act(async () => fireEvent.change(search(), { target: { value: 'Sonnet 5.5' } }))
+    await act(async () => {
+      const trigger =
+        method === 'click'
+          ? () => fireEvent.click(screen.getByRole('option', { name: /Sonnet 5\.5/ }))
+          : () => fireEvent.keyDown(search(), { key: 'Enter' })
+      trigger()
+    })
+    if (shouldWrite) {
+      expect(onSet).toHaveBeenCalledWith('model', 'Sonnet 5.5')
+    } else {
+      expect(onSet).not.toHaveBeenCalled()
+    }
+  }
+})

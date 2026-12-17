@@ -90,10 +90,10 @@ export function AgentLaunchPickerPane(
     const edited = applyAgentPickerEdit(other, base, edit)
     if (close) {
       const surface = offeredSurface(other, base.surface)
-      onPick(other.agent, { ...edited, surface }, other, surface)
+      onPick(other.agent, { ...edited, surface }, other, surface, undefined, true)
       onClose()
     } else {
-      onPick(other.agent, edited, other)
+      onPick(other.agent, edited, other, undefined, undefined, true)
       onShowAgent(other.agent, edited)
     }
   }
