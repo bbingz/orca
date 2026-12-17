@@ -49,6 +49,8 @@ import { ORCAD_STARTUP_FAILURE_PREFIX } from '../../shared/remote-runtime/orcad-
 
 // A fatal V8 trap must crash, never spin on a JS fault-signal listener.
 installFatalSignalListenerGuard()
+// Before any mode that may spawn (breakaway, managed-stop, serve): clear inherited pane/agent identity.
+claimInheritedOrcaIdentityDrop()
 
 function failStartup(error: unknown): void {
   console.error(ORCAD_STARTUP_FAILURE_PREFIX, error)
@@ -100,7 +102,6 @@ async function readOrcadCliVersion(): Promise<string> {
 }
 
 function startOrcadProcess(): void {
-  claimInheritedOrcaIdentityDrop()
   try {
     const argv = process.argv.slice(2)
     if ((argv.includes('--version') || argv.includes('-v')) && parseArgs(argv).version) {
