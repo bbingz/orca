@@ -1,5 +1,5 @@
 import '../memory/host-malloc-tunables-claim'
-import '../ipc/pty/host-env/inherited-orca-identity-claim'
+import { claimInheritedOrcaIdentityDrop } from '../ipc/pty/host-env/inherited-orca-identity-claim'
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
@@ -100,6 +100,7 @@ async function readOrcadCliVersion(): Promise<string> {
 }
 
 function startOrcadProcess(): void {
+  claimInheritedOrcaIdentityDrop()
   try {
     const argv = process.argv.slice(2)
     if ((argv.includes('--version') || argv.includes('-v')) && parseArgs(argv).version) {
