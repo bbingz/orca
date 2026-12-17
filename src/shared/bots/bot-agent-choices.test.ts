@@ -228,4 +228,82 @@ describe('botAgentsNotRunnable', () => {
     expect(missing.grok).toBe('not-installed')
     expect(missing.codex).toBe('off')
   })
+
+  it('treats a chat-only installed agent as runnable when the host defaults to terminal', () => {
+    const programByAgent: Partial<
+      Record<TuiAgent, 'available' | 'installable' | 'missing' | 'unknown'>
+    > = {
+      claude: 'available',
+      dsh: 'available',
+      copilot: 'installable',
+      grok: 'missing',
+      kimi: 'unknown'
+    }
+    const rows = buildNewTabAgentMenuRows({
+      settings: { agentDefaultSurface: 'terminal' },
+      detectedOnHost: ['claude'],
+      chatAgents: ['claude', 'dsh', 'copilot', 'grok', 'kimi'],
+      hostChatAnswer: () => 'yes',
+      chatProgram: (agent) => programByAgent[agent] ?? 'missing',
+      offerAgentSetup: true,
+      includeChatOnlyInstalled: true,
+      hostPlatform: 'linux'
+    })
+    expect(rows).toContainEqual({ kind: 'chat', agent: 'dsh' })
+    expect(rows).toContainEqual({ kind: 'cli', agent: 'claude', chat: true })
+    expect(rows.map((row) => row.agent)).not.toContain('copilot')
+    expect(rows.map((row) => row.agent)).not.toContain('grok')
+    expect(rows.map((row) => row.agent)).not.toContain('kimi')
+
+    const model = settled(rows, ['claude'])
+    expect(botAgentChoices(model)).toEqual(['claude', 'dsh'])
+    expect(botAgentChoices(model, undefined, true)).toEqual(['claude', 'dsh'])
+    expect(hostNewChatAgents(model)).toContainEqual({ agent: 'dsh' })
+    const missing = botAgentsNotRunnable(model)
+    expect(missing.dsh).toBeUndefined()
+    expect(missing.copilot).toBe('not-installed')
+    expect(missing.grok).toBe('not-installed')
+
+    // Solo chat-only install does not trigger the empty-host install-first fallback.
+    const soloRows = buildNewTabAgentMenuRows({
+      settings: { agentDefaultSurface: 'terminal' },
+      detectedOnHost: [],
+      chatAgents: ['claude', 'dsh'],
+      hostChatAnswer: () => 'yes',
+      chatProgram: (agent) => (agent === 'dsh' ? 'available' : 'missing'),
+      offerAgentSetup: true,
+      includeChatOnlyInstalled: true,
+      hostPlatform: 'linux'
+    })
+    expect(soloRows).toEqual([{ kind: 'chat', agent: 'dsh' }])
+    const soloModel = settled(soloRows, [])
+    expect(botAgentsNotRunnable(soloModel).dsh).toBeUndefined()
+    expect(readyBotDefaultAgent(soloModel, undefined)).toBe('dsh')
+
+    // Chat-only agent stays excluded when refused by the host or disabled in Agent settings.
+    const refusedRows = buildNewTabAgentMenuRows({
+      settings: { agentDefaultSurface: 'terminal' },
+      detectedOnHost: [],
+      chatAgents: ['dsh'],
+      hostChatAnswer: () => 'too-old',
+      chatProgram: () => 'available',
+      offerAgentSetup: true,
+      includeChatOnlyInstalled: true,
+      hostPlatform: 'linux'
+    })
+    expect(refusedRows).toEqual([])
+    expect(botAgentsNotRunnable(settled(refusedRows, [])).dsh).toBe('not-installed')
+
+    const disabledRows = buildNewTabAgentMenuRows({
+      settings: { agentDefaultSurface: 'terminal', disabledTuiAgents: ['dsh'] },
+      detectedOnHost: [],
+      chatAgents: ['dsh'],
+      hostChatAnswer: () => 'yes',
+      chatProgram: () => 'available',
+      offerAgentSetup: true,
+      includeChatOnlyInstalled: true,
+      hostPlatform: 'linux'
+    })
+    expect(disabledRows).toEqual([])
+  })
 })

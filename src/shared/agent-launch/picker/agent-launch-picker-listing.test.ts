@@ -185,3 +185,46 @@ it('listedAgentIds returns enabled detected agents, is null-safe, keeps kept, an
   expect(listed).toEqual([...new Set(listAgentMenuRows(rows).map((row) => row.agent))])
   expect(listed).toEqual(listAgentPickerEntries(entries, '').map((entry) => entry.agent))
 })
+
+it('exposes a chat-only installed agent under terminal default only when opted in', () => {
+  const baseArgs = {
+    settings: { agentDefaultSurface: 'terminal' as const, disabledTuiAgents: [] },
+    detectedOnHost: ['claude'] as const,
+    chatAgents: ['claude', 'dsh'] as const,
+    chatProgram: () => 'available' as const,
+    hostChatAnswer: () => 'yes' as const,
+    offerAgentSetup: true,
+    hostPlatform: 'linux'
+  }
+  expect(buildNewTabAgentMenuRows(baseArgs).map((row) => row.agent)).toEqual(['claude'])
+  const rows = buildNewTabAgentMenuRows({ ...baseArgs, includeChatOnlyInstalled: true })
+  const entries = agentPickerEntriesFromRows(
+    rows,
+    ['claude'],
+    () => ({ terminal: {}, structured: {} }),
+    (agent) => agent,
+    undefined
+  )
+  const dshEntry = listAgentPickerEntries(entries, '').find((entry) => entry.agent === 'dsh')
+  expect(dshEntry).toMatchObject({ agent: 'dsh', surfaces: ['chat'], defaultSurface: 'chat' })
+  const claudeEntry = listAgentPickerEntries(entries, '').find((entry) => entry.agent === 'claude')
+  expect(claudeEntry).toMatchObject({
+    agent: 'claude',
+    surfaces: ['chat', 'terminal'],
+    defaultSurface: 'terminal'
+  })
+  expect(
+    isAgentMenuZeroReady({
+      state: 'settled',
+      rows: buildNewTabAgentMenuRows({
+        settings: { agentDefaultSurface: 'terminal' },
+        detectedOnHost: [],
+        chatAgents: ['dsh'],
+        chatProgram: () => 'available',
+        hostChatAnswer: () => 'yes',
+        includeChatOnlyInstalled: true
+      }),
+      detection: { detectedIds: [] }
+    })
+  ).toBe(false)
+})
