@@ -323,7 +323,9 @@ describe('stopped and closed usage-limited sessions clear client stops before re
       expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
     )
     for (const id of ids) {
-      if (id === SESSION) continue
+      if (id === SESSION) {
+        continue
+      }
       expect(
         await host.attach(
           QUEUED_RIG_CALLER,

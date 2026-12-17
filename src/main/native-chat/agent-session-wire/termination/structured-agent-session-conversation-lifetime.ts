@@ -72,15 +72,7 @@ export function createStructuredAgentSessionConversationLifetime(
         closeStatus: (id) => {
           const tabs = deps().store.getVisibleSessionTabIndex()
           // Legacy stores cannot enumerate tabs; retain the row until restart.
-          const listed = !tabs.present || tabs.sessionIds.includes(id)
-          const record =
-            !listed && !deps().store.isSessionInBackground(id)
-              ? deps().store.getConversation(id)
-              : null
-          host.closeStatus(id, {
-            listed,
-            ...(record ? { removeAgent: record.provider } : {})
-          })
+          host.closeStatus(id, { listed: !tabs.present || tabs.sessionIds.includes(id) })
         }
       },
       sessionId,

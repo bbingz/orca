@@ -89,12 +89,9 @@ export class StructuredAgentSessionStatusFeed {
     this.published.delete(sessionId)
   }
 
-  /** Deleted or closed-unloaded sessions: their rows leave here and every reader, also later ones. */
+  /** Deleted chats' sessions, none live: their rows leave here and every reader, also later ones. */
   remove: StructuredAgentSessionStatusSubscriptions['remove'] = (sessions) => {
-    sessions.forEach(({ sessionId }) => {
-      this.publishQueue.cancel(sessionId)
-      this.forget(sessionId)
-    })
+    sessions.forEach(({ sessionId }) => this.forget(sessionId))
     this.subscriptions.remove(sessions)
   }
 

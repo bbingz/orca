@@ -140,11 +140,20 @@ export function opened(
 }
 
 export function closeStatus(
-  limit: () => Pick<StructuredAgentSessionUsageLimitContinue, 'evicted'>,
-  delivery: Pick<StructuredAgentSessionClientDelivery, 'closeSession'>
+  host: Pick<StructuredAgentSessionHost, 'deps'> & {
+    usageLimitContinue: Pick<StructuredAgentSessionUsageLimitContinue, 'evicted'>
+  },
+  delivery: Pick<StructuredAgentSessionClientDelivery, 'closeSession' | 'removeStatus'>
 ): StructuredAgentSessionClientDelivery['closeSession'] {
   return (id, options) => {
-    limit().evicted(id)
+    host.usageLimitContinue.evicted(id)
+    if (!options.listed && !host.deps.store.isSessionInBackground(id)) {
+      const record = host.deps.store.getConversation(id)
+      if (record) {
+        // Remove before closeSession so close() skips revokeLive while still cancelling queued publishes.
+        delivery.removeStatus([{ sessionId: id, agent: record.provider }])
+      }
+    }
     delivery.closeSession(id, options)
   }
 }
