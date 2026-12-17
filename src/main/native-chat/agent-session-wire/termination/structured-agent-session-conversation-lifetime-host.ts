@@ -3,6 +3,7 @@ import { sameProviderChild } from '../host/structured-agent-session-provider-chi
 import { closeStructuredAgentSessionHandovers } from '../delivery/structured-agent-session-handing-over'
 import type { StructuredAgentSessionLifetimeContext } from './structured-agent-session-host-lifetime'
 import type { StructuredAgentSessionConversations } from '../host/structured-agent-session-conversations'
+import type { RemovedStatusSession } from '../observations/structured-agent-session-status-feed-deps'
 import type {
   StructuredAgentSessionHostSession,
   StructuredAgentSessionProviderChildIdentity
@@ -16,8 +17,11 @@ export type StructuredAgentSessionConversationLifetimeHost = {
   /** Caller already holds session serialization. */
   open: (sessionId: string) => Promise<StructuredAgentSessionHostSession | null>
   deliveryActive: (sessionId: string) => boolean
-  /** Retain status rows while a tab still lists the chat. */
-  closeStatus: (sessionId: string, options: { listed: boolean }) => void
+  /** Retain status rows while a tab or background chat still keeps the chat open. */
+  closeStatus: (
+    sessionId: string,
+    options: { listed: boolean; removeAgent?: RemovedStatusSession['agent'] }
+  ) => void
   childWorkOpen: (sessionId: string) => boolean
   viewed: (sessionId: string) => boolean
 }

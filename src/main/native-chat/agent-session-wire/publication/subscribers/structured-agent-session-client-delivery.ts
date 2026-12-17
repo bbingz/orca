@@ -30,7 +30,10 @@ import {
 import { readHostStructuredAgentSessionWork } from '../../observations/structured-agent-session-read-work'
 import { structuredAgentSessionConversationFence } from '../../host/structured-agent-session-provider-child'
 import type { StructuredAgentSessionStatusFeed } from '../../observations/structured-agent-session-status-feed'
-import type { StructuredAgentSessionStatusSubscriber as StatusSubscriber } from '../../observations/structured-agent-session-status-feed-deps'
+import type {
+  RemovedStatusSession,
+  StructuredAgentSessionStatusSubscriber as StatusSubscriber
+} from '../../observations/structured-agent-session-status-feed-deps'
 import type { CapturedChildWorkStops } from '../../observations/structured-agent-session-status-ownership'
 import { createStructuredAgentSessionHostStatusFeed } from '../../observations/structured-agent-session-host-status-feed'
 import type { StructuredAgentSessionChildWorkProducer } from '../../observations/structured-agent-session-subagent-rows'
@@ -274,12 +277,21 @@ export class StructuredAgentSessionClientDelivery {
     this.turnCompletionFeed.subscribe(sub)
 
   /** Closing handles retains session-list rows; agent-status retains them only while tabs need them. */
-  closeSession(sessionId: string, options: { listed: boolean }): void {
+  closeSession(
+    sessionId: string,
+    options: { listed: boolean; removeAgent?: RemovedStatusSession['agent'] }
+  ): void {
     this.subscribers.contextUsage.publish(sessionId, null)
     this.publications?.publish(sessionId, 'detach')
     this.requestFailures.forget(sessionId)
     this.sendSettlement.closeSession(sessionId)
-    this.statusFeed[options.listed ? 'revokeLive' : 'close'](sessionId)
+    if (options.listed) {
+      this.statusFeed.revokeLive(sessionId)
+    } else if (options.removeAgent) {
+      this.removeStatus([{ sessionId, agent: options.removeAgent }])
+    } else {
+      this.statusFeed.close(sessionId)
+    }
     // Reopen rebaselines instead of reannouncing the prior turn.
     this.turnCompletionFeed.forget(sessionId)
     // Readers outlive the conversation: re-derive what they may open now, before the journal

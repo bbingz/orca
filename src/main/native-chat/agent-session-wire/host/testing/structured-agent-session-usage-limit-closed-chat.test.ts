@@ -309,4 +309,194 @@ describe('stopped and closed usage-limited sessions clear client stops before re
       unsubClient()
     }
   })
+
+  it.each(['tabbed', 'background'] as const)(
+    'retiring a loaded limited %s chat before closing its handle clears its stop before reset and across reconnect while keeping an idle-evicted open chat',
+    async (mode) => {
+      rig = await createQueuedMessageTestRig({
+        usageLimitAutoContinue: {
+          isEnabled: () => false,
+          isWorkspaceAsleep: () => false,
+          subscribe: () => () => {}
+        }
+      })
+      const { host, store } = rig
+      await eventually(() =>
+        expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+      )
+
+      const OPEN_SESSION = 'session-open-reverse'
+      expect(
+        await host.attach(
+          QUEUED_RIG_CALLER,
+          hostTestAttachParams(null, {
+            envelope: {
+              sessionId: OPEN_SESSION,
+              clientOperationId: hostTestOperationId(),
+              expectedRuntimeFence: null,
+              payloadFingerprint: ''
+            },
+            location: { ...HOST_TEST_LOCATION, workspaceId: 'workspace-open-reverse' },
+            providerHandle: { kind: 'codex', threadId: '019fd532-7c11-7a90-b6de-4e1a2c3d5f62' }
+          })
+        )
+      ).toMatchObject({ ok: true })
+      await eventually(() =>
+        expect(host.collaboratorsForTests().sessions.get(OPEN_SESSION)?.child?.phase).toBe('ready')
+      )
+
+      const client = createClientFeed()
+      const unsubClient = host.subscribeStatus({ id: 'live-client', emit: client.apply })
+      const stops = hostUsageLimitStops(client.feed)
+      const unsubStops = stops.subscribe(() => {})
+
+      const offline = createClientFeed()
+      const offlineStops = hostUsageLimitStops(offline.feed)
+      const unsubOfflineStops = offlineStops.subscribe(() => {})
+
+      try {
+        if (mode === 'background') {
+          await host.setSessionTabVisibility(SESSION, false, undefined, { background: true })
+          await host.setSessionTabVisibility(OPEN_SESSION, false, undefined, { background: true })
+        } else {
+          await host.setSessionTabVisibility(SESSION, true)
+          await host.setSessionTabVisibility(OPEN_SESSION, true)
+        }
+
+        for (const id of [SESSION, OPEN_SESSION]) {
+          const { journal } = await host.conversation(id)
+          const fence = store.getRecord(id)!.lease.runtimeFence
+          await appendUsageLimitedTurn(journal, { fence, resetsAt: RESET })
+          host.collaboratorsForTests().clientDelivery.publishStatus(id)
+        }
+
+        await eventually(() => {
+          expect(stops.stopsAt(NOW + 1_000).map((s) => s.sessionId)).toEqual([
+            SESSION,
+            OPEN_SESSION
+          ])
+        })
+        const unsubOffline = host.subscribeStatus({ id: 'offline-client', emit: offline.apply })
+        try {
+          expect(offlineStops.stopsAt(NOW + 1_000).map((s) => s.sessionId)).toEqual([
+            SESSION,
+            OPEN_SESSION
+          ])
+        } finally {
+          unsubOffline()
+        }
+
+        await host.close(OPEN_SESSION, 'evict')
+        expect(host.hasSession(OPEN_SESSION)).toBe(false)
+        expect(isUsageLimitChatOpen(store, OPEN_SESSION)).toBe(true)
+
+        // Exact agentSession.close / closeCapturedStructuredSession order when keepRunning is false:
+        // retire the tab while the session is still loaded, then close its handle.
+        expect(host.hasSession(SESSION)).toBe(true)
+        await host.setSessionTabVisibility(SESSION, false)
+        await host.close(SESSION, 'user-close')
+
+        expect(host.hasSession(SESSION)).toBe(false)
+        expect(isUsageLimitChatOpen(store, SESSION)).toBe(false)
+
+        expect(stops.stopsAt(BEFORE_RESET).map((s) => s.sessionId)).toEqual([OPEN_SESSION])
+
+        const liveReconnect = host.subscribeStatus({ id: 'live-reconnect', emit: client.apply })
+        liveReconnect()
+        expect(stops.stopsAt(BEFORE_RESET).map((s) => s.sessionId)).toEqual([OPEN_SESSION])
+
+        const offlineReconnect = host.subscribeStatus({
+          id: 'offline-reconnect',
+          emit: offline.apply
+        })
+        offlineReconnect()
+        expect(offlineStops.stopsAt(BEFORE_RESET).map((s) => s.sessionId)).toEqual([OPEN_SESSION])
+
+        // Reopening the closed chat restores its status cleanly for both live and reconnecting clients.
+        await host.setSessionTabVisibility(SESSION, true)
+        await host.conversation(SESSION)
+        await eventually(() =>
+          expect(
+            stops
+              .stopsAt(BEFORE_RESET)
+              .map((s) => s.sessionId)
+              .sort()
+          ).toEqual([SESSION, OPEN_SESSION].sort())
+        )
+        const reopenedReconnect = host.subscribeStatus({
+          id: 'reopened-reconnect',
+          emit: offline.apply
+        })
+        reopenedReconnect()
+        expect(
+          offlineStops
+            .stopsAt(BEFORE_RESET)
+            .map((s) => s.sessionId)
+            .sort()
+        ).toEqual([SESSION, OPEN_SESSION].sort())
+      } finally {
+        unsubOfflineStops()
+        unsubStops()
+        unsubClient()
+      }
+    }
+  )
+
+  it('retiring a loaded limited chat whose status publish settles before later eviction still drops the stop for offline reconnects', async () => {
+    rig = await createQueuedMessageTestRig({
+      usageLimitAutoContinue: {
+        isEnabled: () => false,
+        isWorkspaceAsleep: () => false,
+        subscribe: () => () => {}
+      }
+    })
+    const { host, store } = rig
+    await eventually(() =>
+      expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+    )
+
+    const client = createClientFeed()
+    const unsubClient = host.subscribeStatus({ id: 'live-client', emit: client.apply })
+    const stops = hostUsageLimitStops(client.feed)
+    const unsubStops = stops.subscribe(() => {})
+
+    const offline = createClientFeed()
+    const offlineStops = hostUsageLimitStops(offline.feed)
+    const unsubOfflineStops = offlineStops.subscribe(() => {})
+
+    try {
+      await host.setSessionTabVisibility(SESSION, false, undefined, { background: true })
+      const { journal } = await host.conversation(SESSION)
+      const fence = store.getRecord(SESSION)!.lease.runtimeFence
+      await appendUsageLimitedTurn(journal, { fence, resetsAt: RESET })
+      host.collaboratorsForTests().clientDelivery.publishStatus(SESSION)
+      await eventually(() =>
+        expect(stops.stopsAt(NOW + 1_000).map((s) => s.sessionId)).toEqual([SESSION])
+      )
+
+      const unsubOffline = host.subscribeStatus({ id: 'offline-client', emit: offline.apply })
+      try {
+        expect(offlineStops.stopsAt(NOW + 1_000).map((s) => s.sessionId)).toEqual([SESSION])
+      } finally {
+        unsubOffline()
+      }
+
+      // Matches closeSupersededLook / deferred closeReplacedBotChat: retire while loaded, let the
+      // live publish clear the badge, then evict the handle later.
+      await host.setSessionTabVisibility(SESSION, false)
+      await eventually(() => expect(stops.stopsAt(BEFORE_RESET)).toEqual([]))
+      await host.close(SESSION, 'evict')
+
+      const offlineReconnect = host.subscribeStatus({
+        id: 'offline-reconnect',
+        emit: offline.apply
+      })
+      offlineReconnect()
+      expect(offlineStops.stopsAt(BEFORE_RESET)).toEqual([])
+    } finally {
+      unsubOfflineStops()
+      unsubStops()
+      unsubClient()
+    }
+  })
 })
