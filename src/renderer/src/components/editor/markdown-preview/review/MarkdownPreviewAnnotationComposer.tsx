@@ -58,11 +58,13 @@ export function MarkdownPreviewSingleNoteSendMenu({
 }
 
 export function MarkdownPreviewAnnotationComposer({
+  quote,
   onCancel,
   onSubmit
 }: {
   lineNumber: number
   startLine?: number
+  quote?: string
   onCancel: () => void
   onSubmit: (body: string) => Promise<boolean>
 }): React.JSX.Element {
@@ -119,6 +121,11 @@ export function MarkdownPreviewAnnotationComposer({
       <div className="orca-diff-comment-popover-label">
         {t('auto.components.editor.MarkdownPreview.b1bfc04034', 'Selected text')}
       </div>
+      {quote ? (
+        <div className="orca-diff-comment-quote">
+          <div className="orca-diff-comment-quote-text">{quote}</div>
+        </div>
+      ) : null}
       <ImeTextarea
         ref={focusTextareaRef}
         className="orca-diff-comment-popover-textarea"

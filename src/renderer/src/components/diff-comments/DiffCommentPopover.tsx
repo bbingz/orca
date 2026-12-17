@@ -23,6 +23,7 @@ type Props = {
   // Anchor line height, used to flip the popover above the line near the viewport bottom; 0 for non-Monaco callers.
   lineHeight?: number
   title?: string
+  quote?: string
   placeholder?: string
   submitLabel?: string
   submittingLabel?: string
@@ -41,6 +42,7 @@ export function DiffCommentPopover({
   left,
   lineHeight = 0,
   title,
+  quote,
   placeholder: placeholderOverride,
   submitLabel: submitLabelOverride,
   submittingLabel: submittingLabelOverride,
@@ -208,6 +210,11 @@ export function DiffCommentPopover({
                   { value0: lineNumber }
                 ))}
         </div>
+        {quote ? (
+          <div className="orca-diff-comment-quote">
+            <div className="orca-diff-comment-quote-text">{quote}</div>
+          </div>
+        ) : null}
         <ImeTextarea
           ref={focusTextareaRef}
           className="orca-diff-comment-popover-textarea"
