@@ -3,10 +3,8 @@
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionLeaseOwnerVerdict } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import { attachParamsForRecord } from '../acquisition/structured-agent-session-attach'
 import type {
   StructuredAgentSessionHostDeps,
@@ -14,10 +12,7 @@ import type {
 } from '../host/structured-agent-session-host-types'
 import { adapterSupportsCreateIfDeclared } from '../providers/structured-agent-session-provider-support'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
-import {
-  structuredAgentSessionChildOwesWakeUp,
-  structuredAgentSessionChildOwesWork
-} from '../recovery/structured-agent-session-outgrown-child'
+import { structuredAgentSessionChildHasOpenWork } from '../termination/structured-agent-session-idle-sweep'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
 import * as switchRecord from '../../../runtime/agent-session/records/agent-session-record-provider-switch'
 import {
@@ -25,6 +20,12 @@ import {
   hasConversationHistorySinceClear,
   writeOwedProviderSwitchDivider
 } from './structured-agent-session-provider-handoff'
+import {
+  childWorkOpenForProviderSwitch,
+  childWorkOwesWakeUpForProviderSwitch,
+  createSpentLiveChildReader,
+  wakeUpChildWork
+} from './structured-agent-session-provider-switch-owed-work'
 
 export type ProviderSwitchSource = 'explicit' | 'default-follow'
 
@@ -67,16 +68,9 @@ export function hostSupportsTargetAgent(
 
 export type ProviderSwitchOwedWorkBlock = 'workerTaskOpen' | 'backgroundTasksRunning'
 
-/** An exited agent cannot run the wake-up turn its settled child work waits for. */
-function wakeUpChildWork(
-  context: ProviderSwitchHostContext,
-  sessionId: string,
-  session: StructuredAgentSessionHostSession
-): AgentChildWorkView[] | undefined {
-  const record = session.child === null ? context.deps.store.getRecord(sessionId) : null
-  return record && agentSessionLeaseOwnerVerdict(record.lease) === 'exited'
-    ? undefined
-    : context.readChildWork(sessionId)
+const hasOpenDispatch = (context: ProviderSwitchHostContext, sessionId: string) => {
+  const record = context.deps.store.getConversation(sessionId)
+  return record !== null && context.deps.hasOpenDispatch?.(record) === true
 }
 
 /** Persistent work on the outgoing agent that would park handover past turn end. */
@@ -86,14 +80,14 @@ export async function sessionProviderSwitchOwedWorkBlock(
   session: StructuredAgentSessionHostSession | undefined,
   options?: { skipChildWork?: boolean }
 ): Promise<ProviderSwitchOwedWorkBlock | null> {
-  const record = context.deps.store.getConversation(sessionId)
-  if (record !== null && context.deps.hasOpenDispatch?.(record) === true) {
+  if (hasOpenDispatch(context, sessionId)) {
     return 'workerTaskOpen'
   }
   if (options?.skipChildWork || !session) {
     return null
   }
-  if (context.childWorkOpen(sessionId)) {
+  const isSpent = createSpentLiveChildReader(session)
+  if (await childWorkOpenForProviderSwitch(context, sessionId, isSpent)) {
     return 'backgroundTasksRunning'
   }
   if (wakeUpChildWork(context, sessionId, session)?.some((work) => work.settledAt !== undefined)) {
@@ -102,11 +96,14 @@ export async function sessionProviderSwitchOwedWorkBlock(
       kind: 'child-work'
     })
     if (
-      context.childWorkOpen(sessionId) ||
-      structuredAgentSessionChildOwesWakeUp(
+      (await childWorkOpenForProviderSwitch(context, sessionId, isSpent)) ||
+      (await childWorkOwesWakeUpForProviderSwitch(
+        context,
+        sessionId,
+        session,
         current.newestTurnCompletedAt,
-        wakeUpChildWork(context, sessionId, session)
-      )
+        isSpent
+      ))
     ) {
       return 'backgroundTasksRunning'
     }
@@ -136,19 +133,28 @@ export async function sessionOwesWorkForProviderSwitch(
   ) {
     return true
   }
-  return structuredAgentSessionChildOwesWork({
-    currentWork: () =>
-      readHostStructuredAgentSessionWork(workHost, sessionId, { kind: 'child-work' }),
-    childWork: () => wakeUpChildWork(context, sessionId, session),
-    childWorkOpen: () => context.childWorkOpen(sessionId),
-    hasOpenDispatch: () => {
-      const record = context.deps.store.getConversation(sessionId)
-      return record !== null && context.deps.hasOpenDispatch?.(record) === true
-    },
+  const current = await readHostStructuredAgentSessionWork(workHost, sessionId, {
+    kind: 'child-work'
+  })
+  const reads = {
+    childWorkOpen: () => false,
+    hasOpenDispatch: () => hasOpenDispatch(context, sessionId),
     providerHoldsDispatch: () =>
       context.deps.adapter.holdsDispatch?.(sessionId) === true ||
       (session.child?.heldSends?.()?.size ?? 0) > 0
-  })
+  }
+  const isSpent = createSpentLiveChildReader(session)
+  return (
+    structuredAgentSessionChildHasOpenWork(reads, current) ||
+    (await childWorkOpenForProviderSwitch(context, sessionId, isSpent)) ||
+    childWorkOwesWakeUpForProviderSwitch(
+      context,
+      sessionId,
+      session,
+      current.newestTurnCompletedAt,
+      isSpent
+    )
+  )
 }
 
 export async function commitProviderSwitchOnRecord(
