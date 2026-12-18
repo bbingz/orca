@@ -84,12 +84,13 @@ export function createTerminalTabAppearanceActions(
       const item = findColorableUnifiedTab(get().unifiedTabsByWorktree, tabId)
       if (item) {
         get().setUnifiedTabColor(item.id, color, opts)
-        // Why: tab color is host-authoritative for remote-server tabs; mirror it so it persists instead of reverting on the next snapshot.
+        // Why: tab color is host-authoritative for remote-server tabs; mirror it so it persists instead of reverting on the next snapshot. Room tabs are absent from session-tab snapshots, so session.tabs.setTabProps rejects them with tab_not_found.
         const state = get()
         const owningWorktreeId = Object.keys(state.unifiedTabsByWorktree).find((wId) =>
           (state.unifiedTabsByWorktree[wId] ?? []).some((entry) => entry.id === item.id)
         )
         if (
+          item.contentType !== 'room' &&
           owningWorktreeId &&
           resolveTerminalWorktreeRoute(state, owningWorktreeId)?.runtimeEnvironmentId
         ) {

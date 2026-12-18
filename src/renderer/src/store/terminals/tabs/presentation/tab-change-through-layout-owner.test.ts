@@ -44,7 +44,17 @@ vi.mock('@/store/index', async () => {
   const { createTestStore } = await import('../../../testing/app-store-test-fixture')
   return { useAppStore: createTestStore() }
 })
-vi.stubGlobal('window', { api: { worktrees: { updateMeta: vi.fn() }, ui: { set: vi.fn() } } })
+const runtimeEnvCall = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ ok: true, result: { updated: true } })
+)
+
+vi.stubGlobal('window', {
+  api: {
+    worktrees: { updateMeta: vi.fn() },
+    ui: { set: vi.fn() },
+    runtimeEnvironments: { call: runtimeEnvCall }
+  }
+})
 
 const REPO = 'repo-1'
 const WT = `${REPO}::/work/feature`
@@ -72,6 +82,7 @@ afterEach(() => {
   }
   serverRpc.calls.length = 0
   serverRpc.holdNext = false
+  runtimeEnvCall.mockClear()
 })
 
 const { useAppStore: store } = await import('@/store/index')
@@ -397,7 +408,7 @@ function seedUnroutedRemoteWorkspace() {
   })
 }
 
-it('room tab color updates locally without a layout-owner route while rename stays ignored', () => {
+it('room tab color updates locally without a layout-owner route and skips host session mirror while rename stays ignored', async () => {
   seedUnroutedRemoteWorkspace()
   const roomTabId = seedRoomTab(REMOTE_WT, 'remote-room-local', 'remote-group-1')
   const roomTab = () =>
@@ -411,6 +422,9 @@ it('room tab color updates locally without a layout-owner route while rename sta
 
   store.getState().setTabCustomTitle(roomTabId, 'Renamed Room', { recordInteraction: false })
   expect(roomTab()?.customLabel).toBeNull()
+
+  await vi.dynamicImportSettled()
+  expect(runtimeEnvCall).not.toHaveBeenCalled()
 })
 
 it('server-routed room tab color forwards setTabProps to the paired server', () => {
@@ -438,7 +452,7 @@ it('server-routed room tab color forwards setTabProps to the paired server', () 
   ])
 })
 
-it('preserves terminal entityId precedence when a room tab shares the same id', () => {
+it('preserves terminal entityId precedence when a room tab shares the same id', async () => {
   seedUnroutedRemoteWorkspace()
   const sharedId = 'shared-id'
   seedRoomTab(REMOTE_WT, sharedId, 'remote-group-1')
@@ -480,4 +494,13 @@ it('preserves terminal entityId precedence when a room tab shares the same id', 
   const tabs = store.getState().unifiedTabsByWorktree[REMOTE_WT] ?? []
   expect(tabs.find((t) => t.id === 'unified-term-1')?.color).toBe('#22c55e')
   expect(tabs.find((t) => t.contentType === 'room')?.color).toBeNull()
+
+  await vi.dynamicImportSettled()
+  expect(runtimeEnvCall).toHaveBeenCalledWith(
+    expect.objectContaining({
+      selector: ENV_ID,
+      method: 'session.tabs.setTabProps',
+      params: expect.objectContaining({ tabId: 'unified-term-1', color: '#22c55e' })
+    })
+  )
 })
