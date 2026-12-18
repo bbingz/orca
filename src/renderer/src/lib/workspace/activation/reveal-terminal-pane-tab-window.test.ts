@@ -114,4 +114,29 @@ describe('revealing a terminal tab that another window draws', () => {
       { focus: true, tabId: 'tab-T' }
     )
   })
+
+  it('forwards showWorkspaceList when focusing here and still skips activation when another window draws the tab', () => {
+    expect(
+      revealTerminalPane(
+        { worktreeId, tabId: 'tab-M', leafId, executionHostId: null },
+        { showWorkspaceList: true }
+      )
+    ).toBe(true)
+    expect(local.activateAndRevealWorkspace).toHaveBeenCalledWith(worktreeId, {
+      showWorkspaceList: true
+    })
+
+    vi.clearAllMocks()
+    expect(
+      revealTerminalPane(
+        { worktreeId, tabId: 'tab-T', leafId, executionHostId: null },
+        { showWorkspaceList: true }
+      )
+    ).toBe(true)
+    expect(select).toHaveBeenCalledExactlyOnceWith(
+      { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: worktreeId },
+      { focus: true, tabId: 'tab-T' }
+    )
+    expect(local.activateAndRevealWorkspace).not.toHaveBeenCalled()
+  })
 })
