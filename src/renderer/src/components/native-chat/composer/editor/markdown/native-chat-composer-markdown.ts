@@ -110,7 +110,11 @@ export const NativeChatComposerMarkdown = Extension.create({
     )
     const setFocused = (target: EditorView, focused: boolean): boolean => {
       if (stylingKey.getState(target.state)?.focused !== focused) {
-        target.dispatch(target.state.tr.setMeta(stylingKey, { focused }))
+        if (target.composing) {
+          refreshAfterComposition = true
+        } else {
+          target.dispatch(target.state.tr.setMeta(stylingKey, { focused }))
+        }
       }
       return false
     }
@@ -125,7 +129,7 @@ export const NativeChatComposerMarkdown = Extension.create({
               previous,
               readStylingMeta(tr.getMeta(stylingKey)),
               state,
-              settings()?.enabled === true,
+              view?.composing ? previous.enabled : settings()?.enabled === true,
               highlights
             )
         },
@@ -193,20 +197,7 @@ export const NativeChatComposerMarkdown = Extension.create({
           decorations: (state) => stylingKey.getState(state)?.styles,
           handleDOMEvents: {
             focus: (target) => setFocused(target, true),
-            blur: (target) => {
-              const result = setFocused(target, false)
-              // Blur can interrupt a composition without firing compositionend; flush deferred styling.
-              const needsFull = refreshAfterComposition
-              if (needsFull || stylingKey.getState(target.state)?.dirty) {
-                if (pendingCompositionRedraw !== null) {
-                  clearTimeout(pendingCompositionRedraw)
-                  pendingCompositionRedraw = null
-                }
-                refreshAfterComposition = false
-                target.dispatch(target.state.tr.setMeta(stylingKey, needsFull || 'edited'))
-              }
-              return result
-            },
+            blur: (target) => setFocused(target, false),
             mousedown: (target, event) => handleStylingClick(target, event, settings()),
             // Styling held still through the composition; redraw it for the committed text.
             compositionend: (target) => {
