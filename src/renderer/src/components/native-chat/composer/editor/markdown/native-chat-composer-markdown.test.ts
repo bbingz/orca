@@ -13,15 +13,23 @@ function mountStyledEditor(): {
   const element = document.createElement('div')
   document.body.appendChild(element)
   const stylingMetas: unknown[] = []
+  let stylingPlugin: Editor['state']['plugins'][number] | undefined
   const editor = new Editor({
     element,
     extensions: nativeChatPromptExtensions(),
     onTransaction: ({ transaction }) => {
-      const meta = transaction.getMeta('nativeChatMarkdownStyling$')
+      if (!stylingPlugin) {
+        return
+      }
+      const meta = transaction.getMeta(stylingPlugin)
       if (meta !== undefined) {
         stylingMetas.push(meta)
       }
     }
+  })
+  stylingPlugin = editor.state.plugins.find((plugin) => {
+    const key = Reflect.get(plugin, 'key')
+    return typeof key === 'string' && key.startsWith('nativeChatMarkdownStyling$')
   })
   configureComposerMarkdown(editor, { enabled: true, colorScheme: 'light', onPickLanguage: null })
   return {
@@ -127,26 +135,71 @@ describe('NativeChatComposerMarkdown IME composition guard', () => {
     }
   })
 
-  it('defers the initial mount microtask and update sync when composing starts immediately', async () => {
+  it('keeps existing decorations when disabled mid-composition and flushes on compositionend', async () => {
+    const { editor, stylingMetas, cleanup } = mountStyledEditor()
+    try {
+      await vi.runAllTimersAsync()
+      const { view } = editor
+      view.dispatch(view.state.tr.insertText('**abc**', 1))
+      expect(view.dom.querySelector('.nc-md-strong')).not.toBeNull()
+      stylingMetas.length = 0
+
+      view.dom.dispatchEvent(new CompositionEvent('compositionstart'))
+      configureComposerMarkdown(editor, {
+        enabled: false,
+        colorScheme: 'light',
+        onPickLanguage: null
+      })
+      view.dispatch(view.state.tr.insertText('가', 8).setMeta('composition', 1))
+      await Promise.resolve()
+      expect(stylingMetas).toEqual([])
+      expect(view.dom.querySelector('.nc-md-strong')).not.toBeNull()
+
+      view.dom.dispatchEvent(new CompositionEvent('compositionend', { data: '가' }))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(stylingMetas).toEqual([true])
+      expect(view.dom.querySelector('.nc-md-strong')).toBeNull()
+    } finally {
+      cleanup()
+    }
+  })
+
+  it('defers the initial mount microtask when composing starts immediately', async () => {
     const { editor, stylingMetas, cleanup } = mountStyledEditor()
     try {
       // Clear only the synchronous configureComposerMarkdown dispatch; init microtask is still pending.
       stylingMetas.length = 0
       const { view } = editor
       view.dom.dispatchEvent(new CompositionEvent('compositionstart'))
-      // Toggle enabled mid-composition and trigger view.update via a composition transaction.
-      configureComposerMarkdown(editor, {
-        enabled: false,
-        colorScheme: 'light',
-        onPickLanguage: null
-      })
-      view.dispatch(view.state.tr.insertText('가', 1).setMeta('composition', 1))
       await Promise.resolve()
       expect(stylingMetas).toEqual([])
 
       view.dom.dispatchEvent(new CompositionEvent('compositionend', { data: '가' }))
       await vi.advanceTimersByTimeAsync(0)
       expect(stylingMetas).toEqual([true])
+    } finally {
+      cleanup()
+    }
+  })
+
+  it('flushes deferred styling if blur interrupts a back-to-back composition without compositionend', async () => {
+    const { editor, stylingMetas, cleanup } = mountStyledEditor()
+    try {
+      await vi.runAllTimersAsync()
+      stylingMetas.length = 0
+      const { view } = editor
+
+      view.dom.dispatchEvent(new CompositionEvent('compositionstart'))
+      view.dispatch(view.state.tr.insertText('**한**', 1).setMeta('composition', 1))
+      view.dom.dispatchEvent(new CompositionEvent('compositionend', { data: '한' }))
+      view.dom.dispatchEvent(new CompositionEvent('compositionstart'))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(view.dom.querySelector('.nc-md-strong')).toBeNull()
+
+      // Simulate blur without a matching compositionend for the interrupted second composition.
+      view.dom.dispatchEvent(new FocusEvent('blur'))
+      expect(stylingMetas).toContain('edited')
+      expect(view.dom.querySelector('.nc-md-strong')).not.toBeNull()
     } finally {
       cleanup()
     }

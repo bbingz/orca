@@ -59,10 +59,6 @@ export function applyStyling(
   highlights: ComposerCodeHighlights
 ): Styling {
   const focused = typeof meta === 'object' ? meta.focused : previous.focused
-  if (!enabled) {
-    highlights.keep(new Set())
-    return { ...EMPTY_STYLING, focused }
-  }
   // An IME composition keeps the layout it started with; what it changed is redrawn after it.
   if (tr.getMeta('composition') !== undefined) {
     return {
@@ -71,6 +67,10 @@ export function applyStyling(
       dirty: union(mapRange(previous.dirty, tr), changedPositions(tr)),
       styles: previous.styles.map(tr.mapping, tr.doc)
     }
+  }
+  if (!enabled) {
+    highlights.keep(new Set())
+    return { ...EMPTY_STYLING, focused }
   }
   if (!tr.docChanged && meta !== true && meta !== 'edited' && previous.enabled) {
     return { ...previous, focused }

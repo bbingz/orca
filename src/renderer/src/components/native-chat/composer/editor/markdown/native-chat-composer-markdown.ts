@@ -193,7 +193,20 @@ export const NativeChatComposerMarkdown = Extension.create({
           decorations: (state) => stylingKey.getState(state)?.styles,
           handleDOMEvents: {
             focus: (target) => setFocused(target, true),
-            blur: (target) => setFocused(target, false),
+            blur: (target) => {
+              const result = setFocused(target, false)
+              // Blur can interrupt a composition without firing compositionend; flush deferred styling.
+              const needsFull = refreshAfterComposition
+              if (needsFull || stylingKey.getState(target.state)?.dirty) {
+                if (pendingCompositionRedraw !== null) {
+                  clearTimeout(pendingCompositionRedraw)
+                  pendingCompositionRedraw = null
+                }
+                refreshAfterComposition = false
+                target.dispatch(target.state.tr.setMeta(stylingKey, needsFull || 'edited'))
+              }
+              return result
+            },
             mousedown: (target, event) => handleStylingClick(target, event, settings()),
             // Styling held still through the composition; redraw it for the committed text.
             compositionend: (target) => {
