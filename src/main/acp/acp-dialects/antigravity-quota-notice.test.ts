@@ -99,6 +99,13 @@ it("reads agy's quota notices as usage limits, resetting when they say, and noth
       'step-11'
     )
   ).toEqual({})
+  const creditsHit = translateQuota([
+    { messageId: 'step-12', text: '\n⚠ Your AI credits balance is too low to continue.\n' }
+  ])
+  expect(creditsHit.limit).toEqual({})
+  expect(creditsHit.textDeltas).toEqual([])
+  expect(creditsHit.turnEnd).toMatchObject({ type: 'turn.end', outcome: 'failure' })
+  expect(limitOf('⚠ Your AI credits balance is too low to continue.')).toEqual({})
   expect(limitOf('\n⚠ You have exhausted your quota on this model.\n')).toEqual({})
   expect(
     limitOf(
@@ -107,7 +114,10 @@ it("reads agy's quota notices as usage limits, resetting when they say, and noth
   ).toEqual({ resetsAt: AT + 56_500 })
   // The model's own words, unframed keyed chunks, and other agy notices are not a usage limit.
   expect(limitOf('Individual quota reached. Resets in 2h.')).toBeNull()
+  expect(limitOf('Your AI credits balance is too low to continue.')).toBeNull()
   expect(limitOf(`${individual} 2h.`, 'step-4')).toBeNull()
+  expect(limitOf('⚠ Your AI credits balance is too low to continue.', 'step-4')).toBeNull()
+  expect(limitOf('\n⚠ Note: Your AI credits balance is too low to continue.\n')).toBeNull()
   expect(limitOf('\n⚠ Your third-party quota reached 80%; it resets in 2h.\n')).toBeNull()
   expect(limitOf('⚠ Your app got RESOURCE_EXHAUSTED; retry in 1m.')).toBeNull()
   expect(
@@ -129,6 +139,12 @@ it("reads agy's quota notices as usage limits, resetting when they say, and noth
     'rate_limit',
     { resetsAt: AT + 3 * HOUR }
   ])
+
+  const creditsRefused = new AcpAgentError(-32603, 'Internal error', {
+    details: 'Your AI credits balance is too low to continue.'
+  })
+  const creditsEnding = acpPromptFailureEnding(ANTIGRAVITY_ACP_DIALECT, creditsRefused, AT)
+  expect([creditsEnding.stopReason, creditsEnding.usageLimit]).toEqual(['rate_limit', undefined])
 })
 
 it('classifies keyed agy 1.5.28 quota steps after a reply step, while keeping same-messageId quotes as text', () => {

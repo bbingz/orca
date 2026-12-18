@@ -113,6 +113,17 @@ it.each([
   expect(lim({ model: undefined })).toEqual({ resetsAt: exp, group: 'all' })
   expect(
     lim({
+      model: 'gemini-4-neon-high',
+      mainAgent: {
+        state: 'done',
+        outcome: 'failure',
+        stateStartedAt: NOW - 1000,
+        failure: { error: 'error', message: 'Your AI credits balance is too low to continue.' }
+      }
+    })
+  ).toEqual({ group: 'gemini' })
+  expect(
+    lim({
       mainAgent: {
         state: 'done',
         outcome: 'failure',
