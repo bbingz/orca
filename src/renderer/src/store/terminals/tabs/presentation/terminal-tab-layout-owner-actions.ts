@@ -9,7 +9,11 @@ import {
   sendTabChangeToLayoutOwner,
   type TabChange
 } from './tab-change-through-layout-owner'
-import { findRenamableUnifiedTab, indexRenamableUnifiedTabs } from './renamable-unified-tab'
+import {
+  findColorableUnifiedTab,
+  findRenamableUnifiedTab,
+  indexRenamableUnifiedTabs
+} from './renamable-unified-tab'
 import { captureStructuredChatRename } from '@/runtime/native-chat/naming/structured-chat-rename-action'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 
@@ -125,13 +129,16 @@ export function routeTerminalTabChangesThroughLayoutOwner(
         })
         .finally(action.finish)
     },
-    setTabColor: (tabId, color, opts) =>
-      route(
+    setTabColor: (tabId, color, opts) => {
+      sendRenamableTabChangeToLayoutOwner(
+        get(),
         tabId,
         (id) => ({ type: 'setTabProps', tabId: id, color }),
         () => actions.setTabColor(tabId, color, opts),
-        opts?.recordInteraction === false ? undefined : recordTabsInteraction
-      ),
+        { shown: opts?.recordInteraction === false ? undefined : recordTabsInteraction },
+        findColorableUnifiedTab
+      )
+    },
     setAiVaultTabTitle: (tabId, title) => {
       const current = terminalTab(get(), tabId)?.aiVaultTitle ?? null
       if (JSON.stringify(current) === JSON.stringify(title ?? null)) {

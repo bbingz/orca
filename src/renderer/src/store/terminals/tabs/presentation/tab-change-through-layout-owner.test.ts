@@ -306,3 +306,178 @@ it('server-routed preview pin waits for the server frame without local draw or h
   expect(afterRefusal?.isPreview).toBe(true)
   expect(redraw).toHaveBeenCalledTimes(1)
 })
+
+function seedRoomTab(worktreeId: string, roomTabId = 'room-tab-1', groupId = 'group-1') {
+  const existing = store.getState().unifiedTabsByWorktree[worktreeId] ?? []
+  store.setState({
+    unifiedTabsByWorktree: {
+      ...store.getState().unifiedTabsByWorktree,
+      [worktreeId]: [
+        ...existing,
+        {
+          id: roomTabId,
+          entityId: 'bot-group-1',
+          groupId,
+          worktreeId,
+          contentType: 'room',
+          label: 'Team Room',
+          customLabel: null,
+          color: null,
+          sortOrder: existing.length,
+          createdAt: 2
+        }
+      ]
+    },
+    groupsByWorktree: {
+      ...store.getState().groupsByWorktree,
+      [worktreeId]: [
+        {
+          id: groupId,
+          worktreeId,
+          activeTabId: roomTabId,
+          tabOrder: [...existing.map((tab) => tab.id), roomTabId]
+        }
+      ]
+    }
+  })
+  return roomTabId
+}
+
+it('room tab color waits for main frame, draws on ok, clears to null, and stays unchanged on refusal', async () => {
+  await localWorkspaceWithTabs()
+  const roomTabId = seedRoomTab(WT)
+  main!.close()
+  main = await drawTabsFromMain(store)
+  const roomColor = () =>
+    (store.getState().unifiedTabsByWorktree[WT] ?? []).find((t) => t.id === roomTabId)?.color ??
+    null
+
+  layoutApplyTestTransport.answerWith('pending')
+  store.getState().setTabColor(roomTabId, '#ef4444', { recordInteraction: false })
+
+  expect(roomColor()).toBeNull()
+  expect(layoutApplyTestTransport.sentOfType('setTabProps')).toMatchObject([
+    { type: 'setTabProps', tabId: roomTabId, color: '#ef4444' }
+  ])
+
+  layoutApplyTestTransport.answerPending({ ok: false, code: 'tab_not_found' })
+  await main.settle()
+  expect(roomColor()).toBeNull()
+
+  store.getState().setTabColor(roomTabId, '#ef4444', { recordInteraction: false })
+  layoutApplyTestTransport.answerWith('apply')
+  layoutApplyTestTransport.answerPending()
+  await main.settle()
+  expect(roomColor()).toBe('#ef4444')
+
+  store.getState().setTabColor(roomTabId, null, { recordInteraction: false })
+  await main.settle()
+  expect(roomColor()).toBeNull()
+
+  store.getState().setTabCustomTitle(roomTabId, 'Renamed Room', { recordInteraction: false })
+  expect(layoutApplyTestTransport.sentOfType('renameTab')).toEqual([])
+})
+
+function seedUnroutedRemoteWorkspace() {
+  store.setState(store.getInitialState(), true)
+  store.setState({
+    activeWorktreeId: REMOTE_WT,
+    repos: [{ ...repoBase, executionHostId: `runtime:${ENV_ID}` }],
+    worktreesByRepo: {
+      [REPO]: [
+        makeWorktree({
+          id: REMOTE_WT,
+          repoId: REPO,
+          path: '/remote/feature',
+          hostId: `runtime:${ENV_ID}`,
+          runtimeOwnerEnvironmentId: ENV_ID
+        })
+      ]
+    }
+  })
+}
+
+it('room tab color updates locally without a layout-owner route while rename stays ignored', () => {
+  seedUnroutedRemoteWorkspace()
+  const roomTabId = seedRoomTab(REMOTE_WT, 'remote-room-local', 'remote-group-1')
+  const roomTab = () =>
+    (store.getState().unifiedTabsByWorktree[REMOTE_WT] ?? []).find((t) => t.id === roomTabId)
+
+  store.getState().setTabColor(roomTabId, '#3b82f6', { recordInteraction: false })
+  expect(roomTab()?.color).toBe('#3b82f6')
+
+  store.getState().setTabColor(roomTabId, null, { recordInteraction: false })
+  expect(roomTab()?.color).toBeNull()
+
+  store.getState().setTabCustomTitle(roomTabId, 'Renamed Room', { recordInteraction: false })
+  expect(roomTab()?.customLabel).toBeNull()
+})
+
+it('server-routed room tab color forwards setTabProps to the paired server', () => {
+  seedUnroutedRemoteWorkspace()
+  const roomTabId = seedRoomTab(REMOTE_WT, 'remote-room-1', 'remote-group-1')
+  serverRpc.holdNext = true
+  unregisterServerRoute = provideServerLayoutApplyRoutes(ENV_ID, (worktreeId) =>
+    worktreeId === REMOTE_WT
+      ? {
+          environmentId: ENV_ID,
+          serverTabId: (desktopTabId) => desktopTabId,
+          desktopTabId: (serverTabId) => serverTabId,
+          redraw: vi.fn()
+        }
+      : null
+  )
+
+  store.getState().setTabColor(roomTabId, '#ef4444', { recordInteraction: false })
+  expect(serverRpc.calls).toMatchObject([
+    {
+      target: { kind: 'environment', environmentId: ENV_ID },
+      method: 'layout.apply',
+      params: { command: { type: 'setTabProps', tabId: roomTabId, color: '#ef4444' } }
+    }
+  ])
+})
+
+it('preserves terminal entityId precedence when a room tab shares the same id', () => {
+  seedUnroutedRemoteWorkspace()
+  const sharedId = 'shared-id'
+  seedRoomTab(REMOTE_WT, sharedId, 'remote-group-1')
+  store.setState({
+    tabsByWorktree: {
+      [REMOTE_WT]: [
+        {
+          id: sharedId,
+          ptyId: null,
+          worktreeId: REMOTE_WT,
+          title: 'Terminal',
+          customTitle: null,
+          color: null,
+          sortOrder: 1,
+          createdAt: 1
+        }
+      ]
+    },
+    unifiedTabsByWorktree: {
+      [REMOTE_WT]: [
+        ...(store.getState().unifiedTabsByWorktree[REMOTE_WT] ?? []),
+        {
+          id: 'unified-term-1',
+          entityId: sharedId,
+          groupId: 'remote-group-1',
+          worktreeId: REMOTE_WT,
+          contentType: 'terminal',
+          label: 'Terminal',
+          customLabel: null,
+          color: null,
+          sortOrder: 1,
+          createdAt: 1
+        }
+      ]
+    }
+  })
+
+  store.getState().setTabColor(sharedId, '#22c55e', { recordInteraction: false })
+  const tabs = store.getState().unifiedTabsByWorktree[REMOTE_WT] ?? []
+  expect(tabs.find((t) => t.id === 'unified-term-1')?.color).toBe('#22c55e')
+  expect(tabs.find((t) => t.contentType === 'room')?.color).toBeNull()
+})
