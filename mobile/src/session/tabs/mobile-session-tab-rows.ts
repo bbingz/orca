@@ -35,6 +35,8 @@ export type MobileSessionTabSummary = {
   agentId: string | null
   /** The bot's avatar when this tab is its Home chat; replaces `agentId` in the tab mark. */
   botAvatar?: MobileBotAvatarSource
+  /** True when this tab is the route bot's Home chat, which stays open without a close button. */
+  isBotHome?: true
   dotState: AgentDotState | undefined
   group: MobileSessionTabGroup
   /** The desktop Agents list holds this tab's agent unread; hosts with no verdict never set it. */

@@ -59,9 +59,10 @@ export function finishedMobileSessionTabs<T extends MobileSessionTabSummary>(
   activeTabId: string | null
 ): T[] {
   return rows.filter(
-    ({ tab, dotState, unread }) =>
+    ({ tab, dotState, unread, isBotHome }) =>
       dotState === 'done' &&
       !unread &&
+      !isBotHome &&
       tab.id !== activeTabId &&
       tab.type !== 'markdown' &&
       tab.type !== 'file' &&

@@ -156,6 +156,7 @@ describe('Mobile Home chat tab mark', () => {
     )
 
     expect(summary.title).toBe('Home')
+    expect(summary.isBotHome).toBe(true)
     expect(summary.botAvatar).toEqual({ kind: 'mascot', id: 'A1', color: '#3b82f6' })
 
     const root = renderMark(summary)
@@ -196,6 +197,8 @@ describe('Mobile Home chat tab mark', () => {
       null
     )
 
+    expect(sideChat.isBotHome).toBeUndefined()
+    expect(regularChat.isBotHome).toBeUndefined()
     expect(sideChat.botAvatar).toBeUndefined()
     expect(regularChat.botAvatar).toBeUndefined()
 

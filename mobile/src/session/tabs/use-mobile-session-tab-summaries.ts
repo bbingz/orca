@@ -49,7 +49,8 @@ export function useMobileSessionTabSummaries(
           ? {
               ...built,
               title: t('bots.tabs.homeTitle', 'Home'),
-              botAvatar: mobileBotAvatarSource(homeBot)
+              botAvatar: mobileBotAvatarSource(homeBot),
+              isBotHome: true as const
             }
           : built
       // The tab on screen is being read (useMarkViewedAgentRead), so it never rings.
@@ -92,7 +93,7 @@ export function useMobileSessionTabSummaries(
       conversationName: typeof naming === 'string' ? naming : null,
       customLabel: naming === undefined ? active.title : null,
       userNamed: naming === userName,
-      isBotChat: !!active.botAvatar
+      isBotChat: active.isBotHome === true
     })
   }, [active, sessionId, naming, preWorkAgent])
   const agentId = preview?.agent ?? active?.agentId

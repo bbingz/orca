@@ -177,9 +177,9 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
           .filter(Boolean)
           .join(', ')}
         current={row.tab.id === activeSessionTabId}
-        closeLabel={closeLabel(row.title)}
+        closeLabel={row.isBotHome ? undefined : closeLabel(row.title)}
         onPress={() => onPick(row.tab)}
-        onClose={() => closeRows(row.tab.id, [row])}
+        onClose={row.isBotHome ? undefined : () => closeRows(row.tab.id, [row])}
         onCurrentLayout={onCurrentLayout}
       >
         <SidebarRowMark
