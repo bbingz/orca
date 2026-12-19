@@ -82,17 +82,29 @@ export async function completeAcpHandshakeLink(
   }
   const write = (key: 'model' | 'effort', value: string) =>
     applyAcpSessionOption({ spec, connection, options }, { key, value }, bound)
-  const restoredModel = !kept
+  let restoredModel = !kept
     ? started.kind === 'new'
       ? ((backend && takeover ? await restoreReplacementModel(input, backend, write) : undefined) ??
         (await applyAcpConfiguredModel(input, started.response.models?.availableModels, bound)))
       : backend?.offeredResumeModel?.(launch.resume?.cursor, started.response)
     : undefined
-  if (started.kind !== 'new' && restoredModel && options.concreteModelId() !== restoredModel) {
-    await write('model', restoredModel)
-    if (options.concreteModelId() !== restoredModel) {
-      throw new Error(`${spec.agent} did not restore the saved model ${restoredModel}`)
+  if (started.kind !== 'new' && restoredModel) {
+    const match = () => {
+      const concrete = options.concreteModelId()
+      return concrete !== undefined &&
+        (concrete === restoredModel || options.currentModel() === restoredModel)
+        ? concrete
+        : undefined
     }
+    let matched = match()
+    if (!matched) {
+      await write('model', restoredModel)
+      matched = match()
+      if (!matched) {
+        throw new Error(`${spec.agent} did not restore the saved model ${restoredModel}`)
+      }
+    }
+    restoredModel = matched
   }
   return buildAcpHandshakeLink({
     backend,

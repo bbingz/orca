@@ -18,14 +18,19 @@ describe('Antigravity grouped selector cold resume', () => {
   const savedModel = 'copilot/gemini-4-neon:low'
   const groupedAlias = 'gemini-4-neon-·-copilot'
   const cursor = `{"v":1,"auth":"agy-login","model":"${savedModel}","mcp":[]}`
-  const makeConfig = (modelValue: string, effort: string) => [
+  const dualConfig = (
+    modelValue: string,
+    choices: [string, string][],
+    effort: string,
+    efforts = ['low', 'high']
+  ) => [
     {
       id: 'model',
       category: 'model' as const,
       name: 'Model',
       type: 'select' as const,
       currentValue: modelValue,
-      options: [{ value: groupedAlias, name: 'Gemini 4 Neon · Copilot' }]
+      options: choices.map(([value, name]) => ({ value, name }))
     },
     {
       id: 'thought_level',
@@ -33,25 +38,32 @@ describe('Antigravity grouped selector cold resume', () => {
       name: 'Thought Level',
       type: 'select' as const,
       currentValue: effort,
-      options: [
-        { value: 'low', name: 'Low' },
-        { value: 'high', name: 'High' }
-      ]
+      options: efforts.map((value) => ({ value, name: value }))
     }
   ]
+  const makeConfig = (modelValue: string, effort: string) =>
+    dualConfig(modelValue, [[groupedAlias, 'Gemini 4 Neon · Copilot']], effort)
+  const defaultModels = {
+    currentModelId: savedModel,
+    availableModels: [
+      { modelId: savedModel, name: 'Gemini 4 Neon · Copilot (Low)' },
+      { modelId: 'copilot/gemini-4-neon:high', name: 'Gemini 4 Neon · Copilot (High)' }
+    ]
+  }
 
-  const resumeWith = async (configOptions: ReturnType<typeof makeConfig>, kept = false) => {
-    const writes: string[] = []
-    const response = {
-      models: {
-        currentModelId: savedModel,
-        availableModels: [
-          { modelId: savedModel, name: 'Gemini 4 Neon · Copilot (Low)' },
-          { modelId: 'copilot/gemini-4-neon:high', name: 'Gemini 4 Neon · Copilot (High)' }
-        ]
-      },
-      configOptions
+  const resumeWith = async (
+    configOptions: ReturnType<typeof makeConfig>,
+    kept = false,
+    overrides?: {
+      saved?: string
+      models?: typeof defaultModels | null
+      onWrite?: (id: string, value: string) => ReturnType<typeof makeConfig>
     }
+  ) => {
+    const writes: string[] = []
+    let current = configOptions
+    const models = overrides?.models === undefined ? defaultModels : overrides.models
+    const response = { ...(models ? { models } : {}), configOptions: current }
     const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
     options.adoptSession(response)
     const connection = {
@@ -60,7 +72,8 @@ describe('Antigravity grouped selector cold resume', () => {
       closed: false,
       setConfigOption: async (id: string, value: string) => {
         writes.push(`${id}=${value}`)
-        return { configOptions }
+        current = overrides?.onWrite ? overrides.onWrite(id, value) : current
+        return { configOptions: current }
       },
       setModel: async () => ({})
     }
@@ -71,7 +84,14 @@ describe('Antigravity grouped selector cold resume', () => {
           spec: ANTIGRAVITY_LAUNCH_SPEC,
           cwd: '/tmp',
           env: {},
-          resume: { sessionId: 'native-grouped', key: 'k', cursor, lossKeys: [] }
+          resume: {
+            sessionId: 'native-grouped',
+            key: 'k',
+            cursor: overrides?.saved
+              ? `{"v":1,"auth":"agy-login","model":"${overrides.saved}","mcp":[]}`
+              : cursor,
+            lossKeys: []
+          }
         } as unknown as Parameters<typeof completeAcpHandshakeLink>[0]['launch'],
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handshake reads only these connection members.
         connection: connection as unknown as Parameters<
@@ -104,6 +124,79 @@ describe('Antigravity grouped selector cold resume', () => {
     )
     await expect(resumeWith(makeConfig(savedModel, 'high'))).rejects.toThrow(
       `antigravity did not restore the saved model ${savedModel}`
+    )
+  })
+
+  it('restores a saved bare model family selector and upgrades resumeCursor to its concrete ID', async () => {
+    const choices: [string, string][] = [
+      ['gemini-4-neon', 'Gemini 4 Neon'],
+      ['gemini-helium', 'Gemini Helium']
+    ]
+    const efforts = ['low', 'high', 'xhigh']
+    const models = {
+      currentModelId: 'gemini-4-neon-xhigh',
+      availableModels: [
+        { modelId: 'gemini-4-neon-xhigh', name: 'Gemini 4 Neon (Extra high)' },
+        { modelId: 'gemini-helium-low', name: 'Gemini Helium (Low)' },
+        { modelId: 'gemini-helium-high', name: 'Gemini Helium (High)' }
+      ]
+    }
+    const start = dualConfig('gemini-4-neon', choices, 'xhigh', efforts)
+    const restored = await resumeWith(start, false, {
+      saved: 'gemini-helium',
+      models,
+      onWrite: (_id, value) => dualConfig(value, choices, 'high', efforts)
+    })
+    expect(restored.writes).toEqual(['model=gemini-helium'])
+    expect(restored.result.resumeCursor).toBe(
+      '{"v":1,"auth":"agy-login","model":"gemini-helium-high","mcp":[]}'
+    )
+    await expect(resumeWith(start, false, { saved: 'gemini-helium', models })).rejects.toThrow(
+      'antigravity did not restore the saved model gemini-helium'
+    )
+  })
+
+  it('restores a saved bare grouped selector and accepts an already-active colon-variant family', async () => {
+    const choices: [string, string][] = [
+      ['gemini-4-carbon', 'Gemini 4 Carbon'],
+      [groupedAlias, 'Gemini 4 Neon · Copilot']
+    ]
+    const grouped = await resumeWith(dualConfig('gemini-4-carbon', choices, 'high'), false, {
+      saved: groupedAlias,
+      models: {
+        currentModelId: 'gemini-4-carbon-high',
+        availableModels: [
+          { modelId: 'gemini-4-carbon-high', name: 'Gemini 4 Carbon (High)' },
+          ...defaultModels.availableModels
+        ]
+      },
+      onWrite: (_id, value) => dualConfig(value, choices, 'high')
+    })
+    expect(grouped.writes).toEqual([`model=${groupedAlias}`])
+    expect(grouped.result.resumeCursor).toBe(
+      '{"v":1,"auth":"agy-login","model":"copilot/gemini-4-neon:high","mcp":[]}'
+    )
+    const colon = await resumeWith(
+      [
+        {
+          id: 'model',
+          category: 'model',
+          name: 'Model',
+          type: 'select',
+          currentValue: 'gemini-helium:high',
+          options: [
+            { value: 'gemini-helium', name: 'Gemini Helium' },
+            { value: 'gemini-helium:low', name: 'Gemini Helium (Low)' },
+            { value: 'gemini-helium:high', name: 'Gemini Helium (High)' }
+          ]
+        }
+      ],
+      false,
+      { saved: 'gemini-helium', models: null }
+    )
+    expect(colon.writes).toEqual([])
+    expect(colon.result.resumeCursor).toBe(
+      '{"v":1,"auth":"agy-login","model":"gemini-helium:high","mcp":[]}'
     )
   })
 })
