@@ -190,6 +190,76 @@ describe('server layout apply routing: clearEditorFileUntitled', () => {
     expect(cleared.model.workspaces[WT]?.editorFiles?.[0]?.isUntitled).toBeUndefined()
     expect(cleared.model.workspaces[WT]?.editorFiles?.[0]?.deleteUntouchedOnClose).toBeUndefined()
   })
+
+  it('routes promotePreviewTab under the server tab id so a later preview open keeps the tab', () => {
+    stopRoute = provideServerLayoutApplyRoutes(ENV, (worktreeId) =>
+      worktreeId === WT
+        ? {
+            environmentId: ENV,
+            serverTabId: (id) => (id === 'desktop-tab-a' ? 'server-tab-a' : null),
+            desktopTabId: (id) => (id === 'server-tab-a' ? 'desktop-tab-a' : id),
+            redraw: () => {}
+          }
+        : null
+    )
+    const ctx = {
+      mintId: () => 'mint-1',
+      mintLeafId: () => '00000000-0000-4000-8000-000000000001',
+      now: () => 1
+    }
+    const openPreview = (model: WorkspaceLayoutModel, tabId: string, name: string) => {
+      const routed = serverLayoutApplyFor(ENV, WT, {
+        type: 'openEditorTab',
+        tabId,
+        fileId: ownedEditorFileId(`/work/${name}`, WT, ENV),
+        contentType: 'editor',
+        preview: true,
+        file: {
+          filePath: `/work/${name}`,
+          relativePath: name,
+          language: 'typescript',
+          runtimeEnvironmentId: ENV
+        }
+      })
+      const applied = applyLayoutCommand(model, { ...routed!.command, workspace: WT }, ctx)
+      if (!applied.ok) {
+        throw new Error(`openEditorTab failed: ${applied.code}`)
+      }
+      return applied.model
+    }
+    const empty: WorkspaceLayoutModel = {
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      workspaces: {},
+      records: {},
+      legacy: { terminalRowOwners: {} }
+    }
+    const withA = openPreview(empty, 'server-tab-a', 'a.ts')
+    expect(withA.workspaces[WT]?.tabs[0]?.isPreview).toBe(true)
+
+    const routedPromote = serverLayoutApplyFor(ENV, WT, {
+      type: 'promotePreviewTab',
+      tabId: 'desktop-tab-a'
+    })
+    expect(routedPromote?.route.environmentId).toBe(ENV)
+    expect(routedPromote?.command).toEqual({ type: 'promotePreviewTab', tabId: 'server-tab-a' })
+
+    const promoted = applyLayoutCommand(withA, { ...routedPromote!.command, workspace: WT }, ctx)
+    if (!promoted.ok) {
+      throw new Error(`promotePreviewTab failed: ${promoted.code}`)
+    }
+    expect(promoted.model.workspaces[WT]?.tabs[0]?.isPreview).toBeUndefined()
+
+    const withB = openPreview(promoted.model, 'server-tab-b', 'b.ts')
+    expect(withB.workspaces[WT]?.tabs.map((tab) => tab.id)).toEqual([
+      'server-tab-a',
+      'server-tab-b'
+    ])
+    const withC = openPreview(withB, 'server-tab-c', 'c.ts')
+    expect(withC.workspaces[WT]?.tabs.map((tab) => tab.id)).toEqual([
+      'server-tab-a',
+      'server-tab-c'
+    ])
+  })
   it('expires an unbound dead-PTY server pane to startable after SERVER_HANDLE_WAIT_MS on an old desktop', () => {
     let clock = 1_000
     const translator = createServerLayoutFrameTranslator(ENV, () => clock)
