@@ -100,6 +100,12 @@ it("reads agy's quota notices as usage limits, resetting when they say, and noth
     )
   ).toEqual({})
   expect(limitOf('\n⚠ Your AI credits balance is too low to continue.\n', 'step-12')).toEqual({})
+  expect(
+    limitOf(
+      '\n⚠ Your usage limit has been reached. Contact your administrator to enable overages.\n',
+      'step-13'
+    )
+  ).toEqual({})
   expect(limitOf('\n⚠ You have exhausted your quota on this model.\n')).toEqual({})
   expect(
     limitOf(
@@ -110,6 +116,7 @@ it("reads agy's quota notices as usage limits, resetting when they say, and noth
   expect(limitOf('Individual quota reached. Resets in 2h.')).toBeNull()
   expect(limitOf(`${individual} 2h.`, 'step-4')).toBeNull()
   expect(limitOf('\n⚠ Your third-party quota reached 80%; it resets in 2h.\n')).toBeNull()
+  expect(limitOf('Your usage limit has been reached. Contact your administrator.')).toBeNull()
   expect(limitOf('⚠ Your app got RESOURCE_EXHAUSTED; retry in 1m.')).toBeNull()
   expect(
     limitOf('⚠ agent executor error: open /tmp/x: disc quota exceeded, Status: INTERNAL')
@@ -129,6 +136,15 @@ it("reads agy's quota notices as usage limits, resetting when they say, and noth
   expect([thirdPartyEnding.stopReason, thirdPartyEnding.usageLimit]).toEqual([
     'rate_limit',
     { resetsAt: AT + 3 * HOUR }
+  ])
+
+  const workspaceRefused = new AcpAgentError(-32603, 'Internal error', {
+    details: 'Your usage limit has been reached. Contact your administrator to enable overages.'
+  })
+  const workspaceEnding = acpPromptFailureEnding(ANTIGRAVITY_ACP_DIALECT, workspaceRefused, AT)
+  expect([workspaceEnding.stopReason, workspaceEnding.usageLimit]).toEqual([
+    'rate_limit',
+    undefined
   ])
 })
 
