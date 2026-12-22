@@ -63,6 +63,8 @@ export function useActiveWorktreeScroll<T extends WithId, S>(
           (item) => item.row.worktreeId === worktreeId
         )
         if (itemIndex !== -1) {
+          // React Native reports an unmeasured row before scrollToLocation returns, so record the retry target first.
+          lastScrolledActiveIdRef.current = worktreeId
           sectionListRef.current?.scrollToLocation({
             sectionIndex,
             itemIndex,
@@ -84,8 +86,8 @@ export function useActiveWorktreeScroll<T extends WithId, S>(
       return
     }
     seenActiveIdRef.current = activeWorktreeId
-    if (!folded && scrollToWorktree(activeWorktreeId)) {
-      lastScrolledActiveIdRef.current = activeWorktreeId
+    if (!folded) {
+      scrollToWorktree(activeWorktreeId)
     }
   }, [collapsedGroups, activeWorktreeId, scrollToWorktree, enabled])
 
