@@ -199,8 +199,10 @@ describe.skipIf(process.platform === 'win32')('launchProviderOwnerOnWorker', () 
     workerMock.readyNow = true
     // A late worker failure after the budget is gone must stay handled once main has fallen back.
     let rejectSpawn: (error: Error) => void = () => {}
+    const spawnDispatched = vi.fn()
     workerMock.spawnOverride = () =>
       new Promise((_, reject) => {
+        spawnDispatched()
         rejectSpawn = reject
       })
     const unhandled: unknown[] = []
@@ -241,6 +243,7 @@ describe.skipIf(process.platform === 'win32')('launchProviderOwnerOnWorker', () 
       process.off('unhandledRejection', onUnhandled)
     }
 
+    expect(spawnDispatched).toHaveBeenCalledTimes(1)
     expect(spawnHere).toHaveBeenCalledTimes(1)
     expect(errors.map((error) => error.message)).toEqual(['fallback-ran'])
     expect(unhandled).toEqual([])
