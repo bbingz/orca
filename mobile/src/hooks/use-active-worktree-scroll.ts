@@ -85,7 +85,9 @@ export function useActiveWorktreeScroll<T extends WithId, S>(
 
   // The retry timer must resolve the target against the sections of the render it fires in.
   const scrollToWorktreeRef = useRef(scrollToWorktree)
-  scrollToWorktreeRef.current = scrollToWorktree
+  useEffect(() => {
+    scrollToWorktreeRef.current = scrollToWorktree
+  }, [scrollToWorktree])
 
   useEffect(() => {
     const folded = collapsedGroupsRef.current !== collapsedGroups

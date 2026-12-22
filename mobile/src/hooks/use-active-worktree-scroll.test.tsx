@@ -32,7 +32,7 @@ type FailedInfo = { averageItemLength: number; index: number }
 // Rows are measured up to `measuredUpTo`; scrolling the list to an offset measures the rows around it.
 function mountWithUnmeasuredRows(initialActiveId: string, canMeasure = true, laidOut = true) {
   const scrolledItemIndexes: number[] = []
-  const scrolledOffsets: Array<{ y: number; animated: boolean }> = []
+  const scrolledOffsets: { y: number; animated: boolean }[] = []
   let measuredUpTo = 15
   let onFailed: ((info: FailedInfo) => void) | null = null
   const list = {
