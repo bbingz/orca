@@ -5,9 +5,9 @@ import { useActiveWorktreeScroll } from './use-active-worktree-scroll'
 
 type Row = { row: { worktreeId: string; isActive?: boolean } }
 
-function sectionsWithActive(activeId: string) {
-  const data: Row[] = Array.from({ length: 120 }, (_, index) => ({
-    row: { worktreeId: `wt-${index}`, isActive: `wt-${index}` === activeId }
+function sectionsWithActive(activeId: string, firstRow = 0) {
+  const data: Row[] = Array.from({ length: 120 - firstRow }, (_, index) => ({
+    row: { worktreeId: `wt-${index + firstRow}`, isActive: `wt-${index + firstRow}` === activeId }
   }))
   return [{ key: 'all', data }]
 }
@@ -26,20 +26,34 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+type FailedInfo = { averageItemLength: number; index: number }
+
 // React Native reports an unmeasured row from inside scrollToLocation, before the call returns.
-function mountWithFirstScrollUnmeasured(initialActiveId: string) {
+// Rows are measured up to `measuredUpTo`; scrolling the list to an offset measures the rows around it.
+function mountWithUnmeasuredRows(initialActiveId: string, canMeasure = true, laidOut = true) {
   const scrolledItemIndexes: number[] = []
-  let onFailed: ((info: { averageItemLength: number }) => void) | null = null
+  const scrolledOffsets: Array<{ y: number; animated: boolean }> = []
+  let measuredUpTo = 15
+  let onFailed: ((info: FailedInfo) => void) | null = null
   const list = {
     scrollToLocation: (params: { itemIndex: number }) => {
       scrolledItemIndexes.push(params.itemIndex)
-      if (scrolledItemIndexes.length === 1) {
-        onFailed?.({ averageItemLength: 100 })
+      // A single section: VirtualizedSectionList passes itemIndex through as the flat index.
+      if (params.itemIndex > measuredUpTo) {
+        onFailed?.({ averageItemLength: laidOut ? 100 : 0, index: params.itemIndex })
       }
-    }
+    },
+    getScrollResponder: () => ({
+      scrollTo: (options: { y: number; animated: boolean }) => {
+        scrolledOffsets.push(options)
+        if (canMeasure) {
+          measuredUpTo = Math.max(measuredUpTo, Math.floor(options.y / 100) + 20)
+        }
+      }
+    })
   }
-  function Harness({ activeId }: { activeId: string }) {
-    const scroll = useActiveWorktreeScroll(sectionsWithActive(activeId))
+  function Harness({ activeId, firstRow = 0 }: { activeId: string; firstRow?: number }) {
+    const scroll = useActiveWorktreeScroll(sectionsWithActive(activeId, firstRow))
     onFailed = scroll.onScrollToIndexFailed
     Object.assign(scroll.sectionListRef, { current: list })
     return null
@@ -49,29 +63,79 @@ function mountWithFirstScrollUnmeasured(initialActiveId: string) {
   })
   return {
     scrolledItemIndexes,
-    setActive: (activeId: string) => {
+    scrolledOffsets,
+    finishLayout: () => {
+      laidOut = true
+    },
+    update: (activeId: string, firstRow = 0) => {
       act(() => {
-        mounted?.update(createElement(Harness, { activeId }))
+        mounted?.update(createElement(Harness, { activeId, firstRow }))
       })
     }
   }
 }
 
-it('retries the active workspace scroll after a row that was not measured yet', () => {
-  const { scrolledItemIndexes } = mountWithFirstScrollUnmeasured('wt-96')
+it('moves the list toward an unmeasured active workspace, then scrolls to it', () => {
+  const { scrolledItemIndexes, scrolledOffsets } = mountWithUnmeasuredRows('wt-96')
 
   expect(scrolledItemIndexes).toEqual([96])
   act(() => {
     vi.advanceTimersByTime(120)
   })
 
+  expect(scrolledOffsets).toEqual([{ y: 9600, animated: false }])
+  expect(scrolledItemIndexes).toEqual([96, 96])
+  act(() => {
+    vi.advanceTimersByTime(1000)
+  })
   expect(scrolledItemIndexes).toEqual([96, 96])
 })
 
-it('drops the pending retry when another workspace becomes active', () => {
-  const { scrolledItemIndexes, setActive } = mountWithFirstScrollUnmeasured('wt-96')
+it('waits for the first layout instead of spending the retry cap at once', () => {
+  const { scrolledItemIndexes, scrolledOffsets, finishLayout } = mountWithUnmeasuredRows(
+    'wt-96',
+    true,
+    false
+  )
 
-  setActive('wt-10')
+  act(() => {
+    vi.advanceTimersByTime(240)
+  })
+  expect(scrolledItemIndexes).toEqual([96, 96, 96])
+
+  finishLayout()
+  act(() => {
+    vi.advanceTimersByTime(240)
+  })
+  expect(scrolledOffsets).toEqual([{ y: 9600, animated: false }])
+  expect(scrolledItemIndexes).toEqual([96, 96, 96, 96, 96])
+})
+
+it('stops retrying when the row never becomes reachable', () => {
+  const { scrolledItemIndexes } = mountWithUnmeasuredRows('wt-96', false)
+
+  act(() => {
+    vi.advanceTimersByTime(10_000)
+  })
+
+  expect(scrolledItemIndexes).toEqual([96, 96, 96, 96, 96, 96, 96])
+})
+
+it('resolves a pending retry against the current sections', () => {
+  const { scrolledItemIndexes, update } = mountWithUnmeasuredRows('wt-96')
+
+  update('wt-96', 90)
+  act(() => {
+    vi.advanceTimersByTime(120)
+  })
+
+  expect(scrolledItemIndexes).toEqual([96, 6])
+})
+
+it('drops the pending retry when another workspace becomes active', () => {
+  const { scrolledItemIndexes, update } = mountWithUnmeasuredRows('wt-96')
+
+  update('wt-10')
   act(() => {
     vi.advanceTimersByTime(120)
   })

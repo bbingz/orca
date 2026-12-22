@@ -3,6 +3,9 @@ import type { SectionList, SectionListData } from 'react-native'
 
 type WithId = { row: { worktreeId: string; isActive?: boolean } }
 
+// Each failed attempt moves the list closer; stop when the row stays unreachable.
+const MAX_SCROLL_RETRIES = 6
+
 // Scroll only when the active workspace changes; revealing the same workspace after search/unfold must not yank the list. Retry unmeasured variable-height rows.
 export function useActiveWorktreeScroll<T extends WithId, S>(
   sections: readonly (SectionListData<T, S> & { data: readonly T[] })[],
@@ -10,7 +13,7 @@ export function useActiveWorktreeScroll<T extends WithId, S>(
   enabled = true
 ): {
   sectionListRef: React.RefObject<SectionList<T, S> | null>
-  onScrollToIndexFailed: (info: { averageItemLength: number }) => void
+  onScrollToIndexFailed: (info: { averageItemLength: number; index: number }) => void
 } {
   const sectionListRef = useRef<SectionList<T, S>>(null)
   const lastScrolledActiveIdRef = useRef<string | null>(null)
@@ -19,6 +22,7 @@ export function useActiveWorktreeScroll<T extends WithId, S>(
   const collapsedGroupsRef = useRef(collapsedGroups)
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const enabledRef = useRef(enabled)
+  const retryCountRef = useRef(0)
 
   useEffect(() => {
     enabledRef.current = enabled
@@ -79,6 +83,10 @@ export function useActiveWorktreeScroll<T extends WithId, S>(
     [sections]
   )
 
+  // The retry timer must resolve the target against the sections of the render it fires in.
+  const scrollToWorktreeRef = useRef(scrollToWorktree)
+  scrollToWorktreeRef.current = scrollToWorktree
+
   useEffect(() => {
     const folded = collapsedGroupsRef.current !== collapsedGroups
     collapsedGroupsRef.current = collapsedGroups
@@ -87,30 +95,36 @@ export function useActiveWorktreeScroll<T extends WithId, S>(
     }
     seenActiveIdRef.current = activeWorktreeId
     if (!folded) {
+      retryCountRef.current = 0
       scrollToWorktree(activeWorktreeId)
     }
   }, [collapsedGroups, activeWorktreeId, scrollToWorktree, enabled])
 
   const onScrollToIndexFailed = useCallback(
-    (info: { averageItemLength: number }) => {
+    (info: { averageItemLength: number; index: number }) => {
       const target = lastScrolledActiveIdRef.current
-      if (!target || !enabledRef.current) {
+      if (!target || !enabledRef.current || retryCountRef.current >= MAX_SCROLL_RETRIES) {
         return
+      }
+      retryCountRef.current += 1
+      // An unmeasured row is outside the render window, so move the window there before retrying.
+      if (info.averageItemLength > 0) {
+        sectionListRef.current
+          ?.getScrollResponder()
+          ?.scrollTo({ y: info.averageItemLength * info.index, animated: false })
       }
       if (retryTimerRef.current !== null) {
         clearTimeout(retryTimerRef.current)
       }
-      retryTimerRef.current = setTimeout(
-        () => {
-          retryTimerRef.current = null
-          if (enabledRef.current && activeWorktreeIdRef.current === target) {
-            scrollToWorktree(target)
-          }
-        },
-        info.averageItemLength > 0 ? 120 : 0
-      )
+      // Wait for layout even when nothing is measured yet, so the retry cap is not spent in one tick.
+      retryTimerRef.current = setTimeout(() => {
+        retryTimerRef.current = null
+        if (enabledRef.current && activeWorktreeIdRef.current === target) {
+          scrollToWorktreeRef.current(target)
+        }
+      }, 120)
     },
-    [scrollToWorktree]
+    []
   )
 
   return { sectionListRef, onScrollToIndexFailed }
