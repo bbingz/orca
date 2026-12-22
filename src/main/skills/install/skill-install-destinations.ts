@@ -32,6 +32,16 @@ async function requireDirectory(path: string, category: string): Promise<string>
   return realpath(path)
 }
 
+// Windows relocated profiles and symlinked homes resolve to a real directory; only the resolved path is used afterwards.
+async function requireHomeDirectory(path: string, category: string): Promise<string> {
+  const resolved = await realpath(path).catch(() => null)
+  const stat = resolved ? await lstat(resolved).catch(() => null) : null
+  if (!resolved || !stat?.isDirectory()) {
+    throw new Error(category)
+  }
+  return resolved
+}
+
 function requireContained(root: string, path: string): void {
   const child = relative(resolve(root), resolve(path))
   if (
@@ -47,7 +57,7 @@ export async function resolveSkillInstallDestination(
   destination: SkillInstallRequest['destination'],
   authority: SkillInstallDestinationAuthority
 ): Promise<ResolvedSkillInstallDestination> {
-  const homeDirectory = await requireDirectory(
+  const homeDirectory = await requireHomeDirectory(
     authority.homeDirectory,
     'skill-install-home-unavailable'
   )
