@@ -36,3 +36,14 @@ describe('a wall-clock time the zone skips', () => {
     })
   })
 })
+
+it('uses the first occurrence of a repeated clock unless an offset selects the second', () => {
+  const zone = 'Europe/Berlin'
+  const local = '2027-10-31T02:30'
+  expect(parseEventTime(local, zone, '--start')).toEqual({
+    kind: 'time',
+    ms: Date.parse('2027-10-31T00:30:00Z')
+  })
+  expect(windowBound(local, zone, false)).toBe('2027-10-31T00:30:00.000Z')
+  expect(windowBound('2027-10-31T02:30+01:00', zone, false)).toBe('2027-10-31T01:30:00.000Z')
+})

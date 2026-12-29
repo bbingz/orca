@@ -75,6 +75,12 @@ export function timeInstant(
     if (Number.isNaN(wall)) {
       return null
     }
+    // Try the pre-change offset first so a repeated clock names its first occurrence.
+    // After a transition that offset may no longer fit, so check the wall time it gives.
+    const earlier = wall - zoneOffsetMs(wall - 24 * 60 * 60 * 1000, timeZone)
+    if (earlier + zoneOffsetMs(earlier, timeZone) === wall) {
+      return earlier
+    }
     const ms = zonedWallInstant(wall, timeZone)
     // A clock the zone skips (02:30 as daylight saving starts) reads back as another clock.
     if (ms + zoneOffsetMs(ms, timeZone) === wall) {
